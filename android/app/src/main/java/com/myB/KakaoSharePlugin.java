@@ -8,7 +8,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import com.kakao.sdk.common.json.KakaoJson;
+import com.kakao.sdk.common.util.KakaoJson;
 import com.kakao.sdk.share.ShareClient;
 import com.kakao.sdk.template.model.FeedTemplate;
 
