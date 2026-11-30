@@ -661,7 +661,8 @@ body.is-promo .ai-pro-badge::after{content:'무료';font-size:0.6875rem;font-wei
 .anp-x { position:absolute; top:50%; right:6px; transform:translateY(-50%); width:30px; height:30px; border:0; background:transparent; color:#94A3B8; font-size:14px; cursor:pointer; }
 
 /* 앱 배너 광고(AdMob)가 화면 아래에 떠 있으면 아래 고정 버튼을 광고 위로 올림 */
-body.has-admob .v2-reg-foot { padding-bottom: calc(var(--admob-h, 115px) + var(--safe-bottom) + 6px); }
+/* 광고가 실제로 보이는 화면에서만 아래 버튼을 광고 높이만큼 올림 (일정 등록 화면은 광고를 숨겨서 빈 칸만 남았음) */
+body.has-admob.ad-visible .v2-reg-foot { padding-bottom: calc(var(--admob-h, 115px) + var(--safe-bottom) + 6px); }
 
 /* 마이 › 알람 소리: 예약된 알람 창 */
 .al-sheet{padding-top:4px}

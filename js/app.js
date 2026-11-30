@@ -506,7 +506,8 @@ const App = {
             document.body.appendChild(probe);
             lowered = Math.min(20, probe.getBoundingClientRect().height || 0); probe.remove();
           } catch (e) {}
-          const bottomMargin = Math.round(65 - lowered); 
+          // 11/30: 가운데 '버디 AI' 버튼이 메뉴 위로 22px 솟아 있어 광고가 버튼을 덮었음 → 그만큼(+여유 6px) 더 띄움
+          const bottomMargin = Math.round(65 - lowered + 28); 
           
           const options = {
             adId: this.ADMOB_BANNER_ID,
