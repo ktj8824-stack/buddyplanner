@@ -103,7 +103,7 @@ const Calendar = {
         <div class="v2-card">
           <div class="v2-rcard-top" onclick="App.viewTimeline(${idx})">
             <b>${kindOf(s) !== 'round' ? `<span class="v2-kind ${kindOf(s)}">${kindInfo(s).label}</span>` : ''}${U.esc(s.course ? s.course.name : (s.courseName || '골프장'))}</b>
-            ${s.groupCode ? '<span class="v2-pill grp">단체</span>' : ''}<span class="v2-pill blue">${diff === 0 ? 'D-Day' : diff > 0 ? 'D-' + diff : kindOf(s) === 'round' ? '지난 라운딩' : '지난 일정'}</span>
+            ${s.groupCode ? '<span class="v2-pill grp">단체</span>' : ''}${s.repeatId ? '<span class="v2-pill grp">매주</span>' : ''}<span class="v2-pill blue">${diff === 0 ? 'D-Day' : diff > 0 ? 'D-' + diff : kindOf(s) === 'round' ? '지난 라운딩' : '지난 일정'}</span>
           </div>
           <div class="v2-rcard-times" onclick="App.viewTimeline(${idx})">
             <div><span>출발</span><b>${tl.homeDepart || '--:--'}</b></div>
@@ -145,15 +145,45 @@ const Calendar = {
   },
 
   async deleteSchedule(idx) {
-    if (!State.schedules[idx]) return;
-    if (await App.ask('일정을 삭제할까요?', '일정과 알람이 함께 지워져요.', { ok: '삭제' })) {
-      const s = State.schedules[idx];
-      if (typeof Timeline !== 'undefined' && Timeline.clearSchedAlarms) Timeline.clearSchedAlarms(s, true);
-      State.schedules.splice(idx, 1);
-      State.saveSchedules();
-      U.toast('🗑️ 일정이 삭제되었습니다.');
-      this.render();
+    if (await this.askDelete(idx)) this.render();
+  },
+
+  /** 일정 삭제 묻고 지우기 (캘린더·타임라인 공용). 매주 반복 일정이면 '이 일정만 / 이 날부터 반복 모두' 중에서 고름
+   *  지웠으면 지운 개수, 취소하면 0 */
+  async askDelete(idx) {
+    const s = State.schedules[idx];
+    if (!s) return 0;
+    const day0 = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); };
+    const rest = s.repeatId ? State.schedules.filter(x => x && x.repeatId === s.repeatId && day0(x.date) >= day0(s.date)) : [];
+    let list = null;
+    if (rest.length > 1) {
+      const pick = await new Promise(resolve => {
+        let done = false; const fin = v => { if (done) return; done = true; resolve(v); };
+        const bg = App.showModal('반복 일정 삭제', `
+          <div class="pay-success" style="padding-top:var(--sp-2);">
+            <p>매주 반복으로 만든 일정이에요. 어디까지 지울까요?</p>
+            <button class="btn-primary btn-danger" id="cal-del-all" style="width:100%; margin-bottom:var(--sp-2);">이 날부터 반복 모두 삭제 (${rest.length}개)</button>
+            <button class="btn-ghost" id="cal-del-one" style="width:100%; margin-bottom:var(--sp-2);">이 일정만 삭제</button>
+            <button class="btn-ghost" id="cal-del-no" style="width:100%;">취소</button>
+          </div>`);
+        bg.querySelector('#cal-del-all').onclick = () => { fin('all'); App.closeModal(); };
+        bg.querySelector('#cal-del-one').onclick = () => { fin('one'); App.closeModal(); };
+        bg.querySelector('#cal-del-no').onclick = () => { fin(null); App.closeModal(); };
+        bg.addEventListener('click', e => { if (e.target === bg) fin(null); });
+        const obs = new MutationObserver(() => { if (!document.body.contains(bg)) { obs.disconnect(); fin(null); } });
+        obs.observe(document.body, { childList: true, subtree: true });
+      });
+      if (!pick) return 0;
+      list = pick === 'all' ? rest : [s];
+    } else {
+      if (!(await App.ask('일정을 삭제할까요?', '일정과 알람이 함께 지워져요.', { ok: '삭제' }))) return 0;
+      list = [s];
     }
+    list.forEach(x => { if (typeof Timeline !== 'undefined' && Timeline.clearSchedAlarms) Timeline.clearSchedAlarms(x, true); });
+    State.schedules = State.schedules.filter(x => !list.includes(x));
+    State.saveSchedules();
+    U.toast(list.length > 1 ? `🗑️ 반복 일정 ${list.length}개를 삭제했어요.` : '🗑️ 일정이 삭제되었습니다.');
+    return list.length;
   },
 
   prevMonth() {

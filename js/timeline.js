@@ -378,13 +378,7 @@ const Timeline = {
   },
 
   async deleteSchedule() {
-    if (await App.ask('일정을 삭제할까요?', '일정과 알람이 함께 지워져요.', { ok: '삭제' })) {
-      this.clearSchedAlarms(State.schedules[this.schedIdx], true);
-      State.schedules.splice(this.schedIdx, 1);
-      State.saveSchedules();
-      App.navigate('home');
-      U.toast('🗑️ 일정이 삭제되었습니다.');
-    }
+    if (await Calendar.askDelete(this.schedIdx)) App.navigate('home');
   },
 
 
