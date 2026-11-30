@@ -946,3 +946,6 @@ html[data-size="large"] .v2-new-pair { grid-template-columns: minmax(0, 1fr); }
 .v2-kind.screen { background: #ede9fe; color: #6d28d9; }
 .v2-kind.practice { background: #dcfce7; color: #15803d; }
 .v2-kind.par3 { background: #ffedd5; color: #c2410c; }
+
+/* 11/30 커뮤니티에도 광고: 글쓰기 버튼을 광고 위로 */
+body.has-admob.ad-visible .v2-cm-fab { bottom: calc(var(--admob-h, 123px) + var(--safe-bottom) + 12px); }

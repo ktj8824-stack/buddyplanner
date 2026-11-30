@@ -476,7 +476,24 @@ const App = {
 
   /** 배너 광고를 숨기는 화면 (시작·로그인·설정 화면 등) 또는 PRO */
   // 일정 등록 화면: 입력칸·'스마트 플랜 만들기' 버튼 바로 아래라 잘못 누르기 쉬움 → 숨김
-  BANNER_HIDDEN_SCREENS: ['splash', 'onboarding', 'profile', 'record', 'community', 'login', 'admin', 'ai', 'upgrade', 'register'],
+  BANNER_HIDDEN_SCREENS: ['splash', 'onboarding', 'profile', 'login', 'admin', 'ai', 'upgrade', 'register'],   // 11/30: 커뮤니티·기록에도 광고
+  /** 앱 광고(네이티브 배너)는 화면 위에 따로 그려져서 아래에서 올라오는 창(스코어 입력·확인 창 등)을 가림
+   *  → 창이 열려 있는 동안 광고를 숨기고, 닫히면 다시 보임 */
+  _watchOverlays() {
+    if (this._ovWatch || !window.MutationObserver) return;
+    const AdMob = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob;
+    if (!AdMob) return;
+    let hidden = false, t = null;
+    const check = () => {
+      const open = !!document.querySelector('.modal-bg, .modal-overlay, .v2-alarm');
+      const want = open || this.bannerHiddenOn(State.screen);
+      if (open && !hidden) { hidden = true; AdMob.hideBanner().catch(() => { }); }
+      else if (!open && hidden) { hidden = false; if (!want) AdMob.resumeBanner().catch(() => { }); }
+    };
+    this._ovWatch = new MutationObserver(() => { clearTimeout(t); t = setTimeout(check, 60); });
+    this._ovWatch.observe(document.body, { childList: true });
+  },
+
   bannerHiddenOn(name) {
     return State.isPro || !name || this.BANNER_HIDDEN_SCREENS.includes(name);
   },
@@ -511,12 +528,18 @@ const App = {
           
           const options = {
             adId: this.ADMOB_BANNER_ID,
-            adSize: 'BANNER', // BannerAdSize.BANNER
+            adSize: 'ADAPTIVE_BANNER', // 11/30: 화면 가로를 꽉 채우는 적응형 배너 (높이는 기기마다 약 50~60)
             position: 'BOTTOM_CENTER', // BannerAdPosition.BOTTOM_CENTER
             margin: bottomMargin,
             isTesting: App.adsTestMode()
           };
+          // 적응형 배너는 높이가 기기마다 달라서, 실제 높이를 받아 아래 버튼·여백을 맞춤
+          if (!this._bannerSizeL && AdMob.addListener) {
+            this._bannerSizeL = true;
+            try { AdMob.addListener('bannerAdSizeChanged', (info) => { const h = Number(info && info.height) || 50; document.documentElement.style.setProperty('--admob-h', (bottomMargin + h) + 'px'); }); } catch (e) { }
+          }
           await AdMob.showBanner(options);
+          this._watchOverlays();
           // 광고 준비가 끝나는 사이 시작 화면 등 광고를 숨기는 화면으로 와 있으면 바로 숨김
           // (예전엔 준비가 늦게 끝나 시작 화면에 광고가 떠 있었음)
           if (this.bannerHiddenOn(State.screen)) AdMob.hideBanner().catch(() => { });

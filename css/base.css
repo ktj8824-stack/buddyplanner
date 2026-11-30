@@ -208,4 +208,4 @@ body.ad-visible .screen.active::after {
   height: 72px;
 }
 /* 앱(AdMob): 광고가 'AI' 버튼 위로 올라간 만큼 여백도 늘림 */
-body.has-admob.ad-visible .screen.active::after { height: 100px; }
+body.has-admob.ad-visible .screen.active::after { height: calc(var(--admob-h, 123px) - 30px); }
