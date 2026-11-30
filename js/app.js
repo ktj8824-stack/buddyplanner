@@ -910,6 +910,7 @@ const App = {
           if ((arr[27] === 'lobby' || arr[27] === 'place') && /^\d{1,2}:\d{2}$/.test(arr[28] || '')) schedData.afterMeet = { mode: arr[27], time: arr[28] };
           if (/^[0-9a-z]{6,20}$/i.test(arr[29] || '')) schedData.srcId = arr[29];
           if (POST_MEAL_OPTS.includes(parseInt(arr[30], 10))) schedData.postMealMin = parseInt(arr[30], 10);
+          if (SCHED_KINDS[arr[31]] && arr[31] !== 'round') { schedData.kind = arr[31]; const pm = parseInt(arr[32], 10); if (pm > 0 && pm <= 600) schedData.playMin = pm; }
         } else {
           // Version 1 레거시 형식
           schedData = {
@@ -1069,6 +1070,7 @@ const App = {
         afterMeet: schedData.afterMeet || null,
         postMealMin: schedData.postMealMin || null,
         srcId: schedData.srcId || null,
+        kind: schedData.kind || 'round', playMin: schedData.playMin || null,
         route: meet ? 'meet' : meal ? 'meal' : 'course'
       };
       App.navigate('register');

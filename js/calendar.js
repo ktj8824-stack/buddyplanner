@@ -102,13 +102,13 @@ const Calendar = {
       return `
         <div class="v2-card">
           <div class="v2-rcard-top" onclick="App.viewTimeline(${idx})">
-            <b>${U.esc(s.course ? s.course.name : (s.courseName || '골프장'))}</b>
-            ${s.groupCode ? '<span class="v2-pill grp">단체</span>' : ''}<span class="v2-pill blue">${diff === 0 ? 'D-Day' : diff > 0 ? 'D-' + diff : '지난 라운딩'}</span>
+            <b>${kindOf(s) !== 'round' ? `<span class="v2-kind ${kindOf(s)}">${kindInfo(s).label}</span>` : ''}${U.esc(s.course ? s.course.name : (s.courseName || '골프장'))}</b>
+            ${s.groupCode ? '<span class="v2-pill grp">단체</span>' : ''}<span class="v2-pill blue">${diff === 0 ? 'D-Day' : diff > 0 ? 'D-' + diff : kindOf(s) === 'round' ? '지난 라운딩' : '지난 일정'}</span>
           </div>
           <div class="v2-rcard-times" onclick="App.viewTimeline(${idx})">
             <div><span>출발</span><b>${tl.homeDepart || '--:--'}</b></div>
             <div><span>도착</span><b>${tl.arrival || '--:--'}</b></div>
-            <div class="tee"><span>티오프</span><b>${tl.teeOff || s.teeOff || '--:--'}</b></div>
+            <div class="tee"><span>${kindInfo(s).start}</span><b>${tl.teeOff || s.teeOff || '--:--'}</b></div>
           </div>
           <div class="v2-rcard-foot">
             <span class="st${on ? '' : ' off'}">${on ? '알람 켜짐' : '알람 꺼짐'}${n ? ` · 동반자 ${n}명` : ''}</span>

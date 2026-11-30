@@ -23,6 +23,11 @@ const Register = {
   roundLength: '18',
   showerMin: 30,
   afterMeet: { mode: 'asap', time: '' },
+  kind: 'round',          // 일정 종류: round · screen · practice · par3 (SCHED_KINDS)
+  playMin: null,          // 스크린·연습장·파3 이용(머무는) 시간(분)
+  repeatDays: [],         // 연습장·파3 매주 반복 요일 (0=일 … 6=토)
+  practiceSub: 'indoor',  // 연습장 종류: indoor · field · screen
+  bookingNote: '',        // 예약 문자에서 읽은 방 번호·인원 (스크린)
 
   getStartPointValue() {
     if (!State.userAddresses) State.userAddresses = { home: '', office: '' };
@@ -56,6 +61,7 @@ const Register = {
     this.showerMin = this._lastShower();
     this.afterMeet = { mode: 'asap', time: '' };
     this.customStartObj = null;
+    this.kind = 'round'; this.playMin = null; this.repeatDays = []; this.practiceSub = 'indoor'; this.bookingNote = '';
     // 공유 링크로 들어온 일정 (App.showSharedScheduleModal 에서 넘김)
     this.shared = this._pendingShared || null;
     this._pendingShared = null;
@@ -69,6 +75,7 @@ const Register = {
       if (sh.postMealMin) this.postMealMin = postMealMinOf(sh);
       if (sh.roundLength && ROUND_LENGTHS[sh.roundLength]) this.roundLength = sh.roundLength;
       if (sh.afterMeet && sh.afterMeet.mode) this.afterMeet = { mode: sh.afterMeet.mode, time: sh.afterMeet.time || '' };
+      if (SCHED_KINDS[sh.kind]) { this.kind = sh.kind; this.playMin = sh.playMin || null; if (sh.kind !== 'round') this.prep = SCHED_KINDS[sh.kind].prep; }
       this._applySharedRoute(sh.route);
     }
   },
@@ -224,6 +231,7 @@ const Register = {
     this.roundLength = ROUND_LENGTHS[s.roundLength] ? s.roundLength : '18';
     this.showerMin = SHOWER_OPTS.includes(Number(s.showerMin)) ? Number(s.showerMin) : SHOWER_DEFAULT;
     this.afterMeet = s.afterMeet && s.afterMeet.mode ? { mode: s.afterMeet.mode, time: s.afterMeet.time || '' } : { mode: 'asap', time: '' };
+    this.kind = kindOf(s); this.playMin = Number(s.playMin) || null; this.repeatDays = []; this.practiceSub = s.practiceSub || 'indoor'; this.bookingNote = s.bookingNote || '';
     
     if (this.startPoint === '직접 입력' && s.startAddress) {
       setTimeout(() => {
@@ -312,7 +320,8 @@ const Register = {
   render() {
     const el = U.$('#screen-register');
     const isEdit = this.editIdx !== null;
-    const PREP = [20, 30, 40, 50, 60, 70, 80, 90];
+    const K = SCHED_KINDS[this.kind] || SCHED_KINDS.round, R = this.kind === 'round';
+    const PREP = R ? [20, 30, 40, 50, 60, 70, 80, 90] : [0, 10, 20, 30, 40];
     const prepOpts = PREP.concat(PREP.includes(this.prep) ? [] : [this.prep]).sort((a, b) => a - b);
     const sw = (id, on, fn, label) => `<button class="v2-switch ${on ? 'on' : ''}" id="${id}" role="switch" aria-label="${label}" onclick="${fn}"></button>`;
     const last = isEdit ? null : this.lastSchedule();
@@ -321,9 +330,10 @@ const Register = {
     el.innerHTML = `
       <div class="v2-pagehead center">
         <button class="v2-iconbtn" onclick="Register.editIdx=null; App.navigate('calendar')" aria-label="뒤로가기">${back}</button>
-        <h1>${isEdit ? '라운딩 일정 수정' : '새 라운딩 등록'}</h1>
+        <h1>${isEdit ? K.label + ' 일정 수정' : this.shared ? '새 ' + K.label + ' 등록' : '새 일정 등록'}</h1>
         <span style="width:40px;"></span>
       </div>
+${isEdit || this.shared ? '' : this._kindTabsHTML()}
       <div class="v2-reg-progress">
         <div class="row"><b>필수 정보</b><span id="r-prog-txt">0 / 4 완료</span></div>
         <div class="bar"><i id="r-prog-bar" style="width:0%"></i></div>
@@ -332,28 +342,32 @@ const Register = {
         <div class="v2-body">
 ${this._sharedCardHTML()}
           <div class="v2-card">
-            <div class="v2-q"><em id="r-q1">1</em>어느 골프장인가요?</div>
+            <div class="v2-q"><em id="r-q1">1</em>${K.placeQ}</div>
             <div class="search-wrap" style="position:relative;">
               <div class="v2-search">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#475569" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input type="text" id="r-search" placeholder="골프장 이름으로 검색" autocomplete="off"/>
+                <input type="text" id="r-search" placeholder="${K.ph || '골프장 이름으로 검색'}" autocomplete="off"/>
               </div>
               <div class="search-drop" id="r-results"></div>
             </div>
             <p class="v2-hint" id="r-hint" style="margin-top:8px;"></p>
             ${this.quickCoursesHTML()}
-            ${isEdit ? '' : `<div style="display:flex; gap:14px; margin-top:12px; flex-wrap:wrap;">
+            ${this.kind === 'practice' ? `<div class="v2-opts c3" style="margin-top:12px;">${[['indoor', '인도어'], ['field', '필드형'], ['screen', '스크린 연습']].map(([k, t]) => `<button type="button" class="${this.practiceSub === k ? 'on' : ''}" onclick="Register.setPracticeSub('${k}')">${t}</button>`).join('')}</div>` : ''}
+            ${this.kind === 'screen' && !isEdit ? `<button type="button" class="r-paste-big" onclick="Register.openPasteBooking()">${U.ico('clip', 18)}<span>예약 문자 붙여넣기로 한 번에 채우기<small>골프존·카카오VX 예약 문자를 그대로 붙여넣으세요</small></span></button>` : ''}
+            ${this.bookingNote ? `<p class="v2-hint" style="margin-top:8px;">${U.esc(this.bookingNote)}</p>` : ''}
+            ${isEdit || !R ? '' : `<div style="display:flex; gap:14px; margin-top:12px; flex-wrap:wrap;">
               ${last ? `<button class="v2-link" style="font-size:14px;" onclick="Register.fillFromLast()">↺ 지난번처럼 채우기</button>` : ''}
               <button class="v2-link" style="font-size:14px;" onclick="Register.openPasteBooking()">${U.ico('clip', 14)} 예약 문자로 채우기</button>
             </div>`}
           </div>
 
           <div class="v2-card">
-            <div class="v2-q"><em id="r-q2">2</em>언제 티오프인가요?</div>
+            <div class="v2-q"><em id="r-q2">2</em>${K.startQ}</div>
             <div class="v2-field2">
-              <button class="v2-field" onclick="Register.openDatePicker()"><span>날짜</span><b class="${this.date ? '' : 'is-empty'}" id="r-date">${this.date ? U.fmtDateShort(new Date(this.date)) : '날짜 선택'}</b></button>
-              <button class="v2-field" onclick="Register.openTimePicker()"><span>티오프 시간</span><b class="${this.timeH === null ? 'is-empty' : ''}" id="r-time">${this.timeH === null ? '시간 선택' : this._hm(this.timeH, this.timeM)}</b></button>
+              <button class="v2-field" onclick="Register.openDatePicker()"><span>${this.repeatDays.length ? '시작 날짜' : '날짜'}</span><b class="${this.date ? '' : 'is-empty'}" id="r-date">${this.date ? U.fmtDateShort(new Date(this.date)) : '날짜 선택'}</b></button>
+              <button class="v2-field" onclick="Register.openTimePicker()"><span>${this.kind === 'practice' ? '도착 시간' : K.start + ' 시간'}</span><b class="${this.timeH === null ? 'is-empty' : ''}" id="r-time">${this.timeH === null ? '시간 선택' : this._hm(this.timeH, this.timeM)}</b></button>
             </div>
+${R ? '' : this._playHTML()}
           </div>
 
           ${this.shared ? '' : `<div class="v2-card">
@@ -369,16 +383,16 @@ ${this._sharedCardHTML()}
             <div class="v2-opts c4" id="r-pills" style="${prepOpts.length > 8 ? 'grid-template-columns:repeat(5,1fr);' : ''}">
               ${prepOpts.map(t => `<button class="pill ${t === this.prep ? 'on' : ''}" data-t="${t}" onclick="Register.setPrepTime(${t},this)">${t}분</button>`).join('')}
             </div>
-            <p class="v2-hint">샤워, 골프백 챙기기 등. 다음부터는 마지막 값을 기억해요</p>
+            <p class="v2-hint">${R ? '샤워, 골프백 챙기기 등. 다음부터는 마지막 값을 기억해요' : this.kind === 'practice' ? '연습장은 바로 나가는 경우가 많아서 기본 10분이에요' : '기본 ' + K.prep + '분이에요'}</p>
           </div>`}
 
-          <div class="v2-opt-card">
+          ${this.kind === 'practice' ? '' : `<div class="v2-opt-card">
             <div class="v2-opt-head" onclick="Register.toggleOptional()">
-              <div><b>선택 사항</b><small>식사 · 동반자 픽업 · 동반자 초대</small></div>
+              <div><b>선택 사항</b><small>${R ? '식사 · 동반자 픽업 · 동반자 초대' : '뒤풀이 · 동반자 픽업 · 동반자 초대'}</small></div>
               <span id="r-opt-chev" style="color:#475569; transition:transform .2s;">${chevUp}</span>
             </div>
             <div id="r-opt-body">
-              <div class="v2-opt-row">
+              ${R ? `<div class="v2-opt-row">
                 <div class="r"><span id="r-meal-label">${this._mealLabel()}</span>${sw('meal-toggle', this.hasMeal, "Register.toggleMeal('pre')", '라운딩 전 식사')}</div>
                 <div class="v2-opt-sub meal-body ${this.hasMeal ? 'show' : ''}" id="meal-body">
                   <div class="v2-opts c4" id="meal-pills" style="grid-template-columns:repeat(4,1fr); margin-bottom:8px;">
@@ -386,9 +400,9 @@ ${this._sharedCardHTML()}
                   </div>
                   <button class="v2-field" style="width:100%;" onclick="Register.openRestaurantPicker('pre')"><span>식당</span><b class="${!this.mealRestaurant ? 'is-empty' : ''}" id="r-restaurant">${this.mealRestaurant ? U.esc(this.mealRestaurant.name) : '골프장 주변 맛집 고르기'}</b></button>
                 </div>
-              </div>
+              </div>` : ''}
               <div class="v2-opt-row">
-                <div class="r"><span>라운딩 후 식사 (뒤풀이)</span>${sw('postmeal-toggle', this.hasPostMeal, "Register.toggleMeal('post')", '뒤풀이')}</div>
+                <div class="r"><span>${R ? '라운딩 후 식사 (뒤풀이)' : '끝나고 뒤풀이'}</span>${sw('postmeal-toggle', this.hasPostMeal, "Register.toggleMeal('post')", '뒤풀이')}</div>
                 <div class="v2-opt-sub meal-body ${this.hasPostMeal ? 'show' : ''}" id="postmeal-body">
                   <button class="v2-field" style="width:100%;" onclick="Register.openRestaurantPicker('post')"><span>뒤풀이 식당</span><b class="${!this.postMealRestaurant ? 'is-empty' : ''}" id="r-post-restaurant">${this.postMealRestaurant ? U.esc(this.postMealRestaurant.name) : '식당 고르기 (반경 10km)'}</b></button>
                   <div class="v2-after-l">머무는 시간</div>
@@ -404,22 +418,97 @@ ${this._sharedCardHTML()}
                   <p class="v2-hint" style="margin-top:8px;">들러서 태우는 시간 10분이 자동으로 들어가요</p>
                 </div>
               </div>
-              <div class="v2-opt-row" id="r-after">
+              ${R ? `<div class="v2-opt-row" id="r-after">
 ${this._afterHTML()}
-              </div>
+              </div>` : ''}
               <button class="v2-invite" id="r-invite" onclick="Register.openCompanionModal()">카카오톡으로 동반자 초대</button>
               <div class="invite-tags" id="r-tags" style="padding:0 18px;"></div>
             </div>
-          </div>
+          </div>`}
         </div>
       </div>
       <div class="v2-reg-foot">
         ${this.shared ? '<div class="rs-go" id="rs-go"><em>4</em>다 됐어요! 아래 버튼을 눌러 일정을 만드세요</div>' : ''}
-        <div class="pre" id="r-preview">골프장·티오프·출발지를 넣으면 출발 시간을 미리 계산해요</div>
-        <button class="v2-btn-navy" id="r-submit" onclick="Register.createPlan()">${isEdit ? '라운딩 일정 수정 완료' : '스마트 플랜 만들기'}</button>
+        <div class="pre" id="r-preview">${this._previewEmpty()}</div>
+        <button class="v2-btn-navy" id="r-submit" onclick="Register.createPlan()">${isEdit ? K.label + ' 일정 수정 완료' : R ? '스마트 플랜 만들기' : K.label + ' 일정 만들기'}</button>
       </div>
     `;
     setTimeout(() => this.updateProgress(), 0);
+  },
+
+  /** 검색어에 종류에 맞는 말 붙이기 (스크린 → '스크린골프', 연습장 → '골프연습장') */
+  _kindQuery(q) {
+    const K = SCHED_KINDS[this.kind]; q = String(q || '').trim();
+    if (!K || !K.q || this.kind === 'round') return q;
+    const has = { screen: /스크린|골프존|카카오|vx|sg|브라보|레드골프|프렌즈/i, practice: /연습|레인지|아카데미|드라이빙/i, par3: /파3|파쓰리|par\s?3|숏코스/i }[this.kind];
+    return has && has.test(q) ? q : q + ' ' + K.q;
+  },
+
+  _kindTabsHTML() {
+    return `<div class="r-kind-tabs">${Object.entries(SCHED_KINDS).map(([k, v]) => `<button type="button" class="${this.kind === k ? 'on' : ''}" onclick="Register.setKind('${k}')"><i>${v.icon}</i>${v.label}</button>`).join('')}</div>`;
+  },
+
+  /** 이용 시간 + (연습장·파3) 매주 반복 */
+  _playHTML() {
+    const K = SCHED_KINDS[this.kind]; if (!K || !K.plays) return '';
+    const cur = this.playMin || K.play;
+    const rep = (this.kind === 'practice' || this.kind === 'par3') && this.editIdx === null && !this.shared;
+    const DAYS = ['일', '월', '화', '수', '목', '금', '토'], order = [1, 2, 3, 4, 5, 6, 0];
+    return `<div class="r-sub-l">${this.kind === 'practice' ? '머무는 시간' : '이용 시간'}</div>
+            <div class="v2-opts c4" id="r-play-pills">${K.plays.map(m => `<button type="button" class="${m === cur ? 'on' : ''}" onclick="Register.setPlayMin(${m})">${playLabel(m)}</button>`).join('')}</div>
+            ${rep ? `<div class="r-sub-l">매주 반복 <small>(선택)</small></div>
+            <div class="r-days" id="r-days">${order.map(d => `<button type="button" class="${this.repeatDays.includes(d) ? 'on' : ''}" onclick="Register.toggleRepeatDay(${d})">${DAYS[d]}</button>`).join('')}</div>
+            <p class="v2-hint" id="r-rep-hint" style="margin-top:8px;">${this._repeatHint()}</p>` : ''}`;
+  },
+
+  _repeatHint() {
+    if (!this.repeatDays.length) return '요일을 고르면 앞으로 8주 동안 같은 시간에 자동으로 등록돼요';
+    const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+    const ds = [1, 2, 3, 4, 5, 6, 0].filter(d => this.repeatDays.includes(d)).map(d => DAYS[d]).join('·');
+    return `매주 ${ds}${this.timeH !== null && this.timeH !== undefined ? ' ' + this._hm(this.timeH, this.timeM) : ''} · 8주 동안 등록되고 매번 출발 알람이 울려요`;
+  },
+
+  _previewEmpty() {
+    const K = SCHED_KINDS[this.kind] || SCHED_KINDS.round;
+    return this.kind === 'round' ? '골프장·티오프·출발지를 넣으면 출발 시간을 미리 계산해요' : `${K.place}·${K.start} 시간·출발지를 넣으면 출발 시간을 미리 계산해요`;
+  },
+
+  /** 종류 바꾸기: 장소는 종류마다 달라서 비우고, 날짜·시간·출발지는 그대로 둠 */
+  setKind(k) {
+    if (!SCHED_KINDS[k] || k === this.kind) return;
+    this.kind = k;
+    this.course = null; this.bookingNote = '';
+    this.playMin = null;
+    if (k !== 'practice' && k !== 'par3') this.repeatDays = [];
+    this.hasMeal = false; this.mealRestaurant = null;
+    if (k === 'practice') { this.hasPostMeal = false; this.postMealRestaurant = null; this.invited = []; this.hasMeetingPoint = false; this.meetingPointObj = null; }
+    this.prep = k === 'round' ? (() => { try { const v = parseInt(localStorage.getItem('bp_last_prep'), 10); return v > 0 && v <= 180 ? v : 30; } catch (e) { return 30; } })() : SCHED_KINDS[k].prep;
+    this.render();
+    setTimeout(() => { this.bind(); this.updateStartPointUI(); this.updateTags(); this.updateProgress(); }, 0);
+    U.haptic();
+  },
+
+  setPlayMin(m) {
+    this.playMin = m;
+    document.querySelectorAll('#r-play-pills button').forEach(b => b.classList.toggle('on', b.textContent === playLabel(m)));
+    U.haptic();
+  },
+
+  toggleRepeatDay(d) {
+    const i = this.repeatDays.indexOf(d);
+    if (i >= 0) this.repeatDays.splice(i, 1); else this.repeatDays.push(d);
+    const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+    document.querySelectorAll('#r-days button').forEach(b => b.classList.toggle('on', this.repeatDays.includes(DAYS.indexOf(b.textContent))));
+    const h = U.$('#r-rep-hint'); if (h) h.textContent = this._repeatHint();
+    const dl = U.$('#r-date'); if (dl && dl.previousElementSibling) dl.previousElementSibling.textContent = this.repeatDays.length ? '시작 날짜' : '날짜';
+    U.haptic();
+  },
+
+  setPracticeSub(k) {
+    this.practiceSub = k;
+    const T = { indoor: '인도어', field: '필드형', screen: '스크린 연습' };
+    document.querySelectorAll('#screen-register .v2-opts.c3 button').forEach(b => { if (Object.values(T).includes(b.textContent)) b.classList.toggle('on', b.textContent === T[k]); });
+    U.haptic();
   },
 
   toggleOptional() {
@@ -463,9 +552,10 @@ ${this._afterHTML()}
     [['#r-q1', okCourse], ['#r-q2', okTime], ['#r-q3', okStart], ['#r-q4', true]].forEach(([id, ok]) => { const e = U.$(id); if (e) e.classList.toggle('ok', ok); });
     const pv = U.$('#r-preview');
     if (!pv) return;
-    if (!(okCourse && okTime && okStart)) { pv.textContent = '골프장·티오프·출발지를 넣으면 출발 시간을 미리 계산해요'; return; }
+    { const h = U.$('#r-rep-hint'); if (h) h.textContent = this._repeatHint(); }
+    if (!(okCourse && okTime && okStart)) { pv.textContent = this._previewEmpty(); return; }
     const meal = this.hasMeal && this.mealRestaurant && this.mealRestaurant.lat;
-    const manner = meal ? 30 : 40;
+    const manner = this.kind !== 'round' ? SCHED_KINDS[this.kind].early : meal ? 30 : 40;
     let travel;
     // 친구 집·집결지를 들르면 저장할 때와 같게: 출발지→집결지 + 10분(태우기) + 집결지→(식당→)골프장
     const mp = this.hasMeetingPoint && this.meetingPointObj && this.meetingPointObj.lat ? this.meetingPointObj : null;
@@ -476,7 +566,7 @@ ${this._afterHTML()}
     const tee = this.timeH * 60 + this.timeM;
     const dep = tee - manner - travel, prep = dep - this.prep;
     const f = (x) => { x = ((x % 1440) + 1440) % 1440; return this._hm(Math.floor(x / 60), x % 60); };
-    pv.innerHTML = `미리 계산한 일정(어림) <b>준비 ${f(prep)} → 출발 ${f(dep)} → 티오프 ${f(tee)}</b>`;
+    pv.innerHTML = `미리 계산한 일정(어림) <b>준비 ${f(prep)} → 출발 ${f(dep)} → ${(SCHED_KINDS[this.kind] || SCHED_KINDS.round).start} ${f(tee)}</b>`;
   },
 
   bind() {
@@ -503,7 +593,7 @@ ${this._afterHTML()}
     drop.innerHTML = '<div class="search-item" style="justify-content:center;color:var(--text-500)">검색 중...</div>';
     drop.classList.add('show');
     
-    this.searchResults = await TmapAPI.searchPlace(q, true, { quiet: true });
+    this.searchResults = await TmapAPI.searchPlace(this._kindQuery(q), this.kind === 'round', { quiet: true });
     
     if (!this.searchResults || !this.searchResults.length) { 
       // 검색이 실패했으면 '결과 없음' 대신 실패 안내 하나만 (인터넷이 끊겼으면 연결 확인 안내)
@@ -546,7 +636,7 @@ ${this._afterHTML()}
     U.$('#r-results').classList.remove('show');
     const hint = U.$('#r-hint');
     if (hint) {
-      hint.innerHTML = `📍 ${U.esc(this.course.addr)}`;
+      hint.innerHTML = `📍 ${U.esc(this.course.addr)}${this.bookingNote ? ` · 🎟️ ${U.esc(this.bookingNote)}` : ''}`;
       hint.style.color = 'var(--accent)';
     }
     
@@ -950,8 +1040,8 @@ ${this._afterHTML()}
 
   openPasteBooking() {
     App.showModal('예약 문자로 채우기', `
-      <p style="font-size:13px; color:#64748b; margin:0 0 8px;">골프장 예약 확정 문자나 카톡을 그대로 붙여넣으세요.</p>
-      <textarea id="r-paste" rows="6" style="width:100%; box-sizing:border-box; border:1px solid #e2e8f0; border-radius:10px; padding:10px; font-size:16px; line-height:1.5; resize:none;" placeholder="[레이크사이드CC] 예약 확정&#10;11/15(토) 07:12 남코스 4인"></textarea>
+      <p style="font-size:13px; color:#64748b; margin:0 0 8px;">${this.kind === 'screen' ? '스크린 골프(골프존·카카오VX 등) 예약 문자를 그대로 붙여넣으세요.' : '골프장·스크린 예약 확정 문자나 카톡을 그대로 붙여넣으세요.'}</p>
+      <textarea id="r-paste" rows="6" style="width:100%; box-sizing:border-box; border:1px solid #e2e8f0; border-radius:10px; padding:10px; font-size:16px; line-height:1.5; resize:none;" placeholder="${this.kind === 'screen' ? '[골프존파크 강남역점] 예약 완료&#10;12/05(금) 20:00~22:00 3번 방 4명' : '[레이크사이드CC] 예약 확정&#10;11/15(토) 07:12 남코스 4인'}"></textarea>
       <button class="btn btn-primary" style="width:100%; margin-top:10px;" onclick="Register.applyPastedBooking()">채우기</button>`);
     setTimeout(async () => {
       const ta = U.$('#r-paste'); if (!ta) return;
@@ -1013,6 +1103,27 @@ ${this._afterHTML()}
       out.course = words.join(' ').trim();
     }
     else if ((mm = t.match(/\[([^\]]{2,20})\]/))) out.course = mm[1].replace(/(예약|확정|안내|알림|골프)$/g, '').trim() || null;
+
+    // 스크린 골프 예약 문자 (골프존·카카오VX 등): 매장 이름 · 시작~끝 시각 · 방 번호 · 인원
+    out.screen = /스크린|골프존|golfzon|카카오\s?(?:골프|vx)|\bvx\b|프렌즈\s?스크린|sg\s?골프|브라보\s?골프|\d+\s*번\s*(?:방|룸)|룸\s*번호|방\s*번호/i.test(t);
+    const rg = t.match(/(\d{1,2})\s*:\s*(\d{2})\s*[~\-–]\s*(\d{1,2})\s*:\s*(\d{2})/);
+    if (rg) {
+      const a = +rg[1] * 60 + +rg[2]; let b = +rg[3] * 60 + +rg[4];
+      if (b <= a) b += 1440;
+      if (+rg[1] < 24 && +rg[2] < 60) { out.time = { h: +rg[1], m: +rg[2] }; if (b - a >= 30 && b - a <= 360) out.playMin = b - a; }
+    }
+    if (!out.playMin && (mm = t.match(/(?:이용|사용)\s*시간\s*[:：]?\s*(\d{1,2})\s*시간\s*(?:(\d{1,2})\s*분)?/))) out.playMin = (+mm[1]) * 60 + (+(mm[2] || 0));
+    if ((mm = t.match(/(\d{1,2})\s*번\s*(?:방|룸|타석)/) || t.match(/(?:방|룸|타석)\s*(?:번호)?\s*[:：]?\s*(\d{1,2})\s*번?/))) out.room = +mm[1];
+    if ((mm = t.match(/(\d{1,2})\s*(?:명|인)(?![가-힣])/))) out.people = +mm[1];
+    if (out.screen) {
+      let nm = null;
+      const br = t.match(/\[([^\]]{2,30})\]/);
+      if (br && !/예약|확정|안내|알림/.test(br[1].replace(/(예약|확정|안내|알림|완료)+$/, ''))) nm = br[1];
+      if (!nm && (mm = t.match(/(?:매장|지점|매장명|장소)\s*[:：]\s*([^\n]{2,30})/))) nm = mm[1];
+      if (!nm && (mm = t.match(/((?:골프존|카카오\s?VX|카카오골프|프렌즈\s?스크린|SG\s?골프|브라보골프)[^\n,()\[\]]{0,20}?점)/i))) nm = mm[1];
+      if (!nm && (mm = t.match(/([가-힣A-Za-z0-9]+(?:\s[가-힣A-Za-z0-9]+)?\s?스크린[^\n,]{0,15}?점)/))) nm = mm[1];
+      if (nm) out.course = nm.replace(/(예약|확정|안내|알림|완료)+$/g, '').trim() || out.course;
+    }
     return out;
   },
 
@@ -1021,7 +1132,22 @@ ${this._afterHTML()}
     const p = this.parseBookingText(ta ? ta.value : '');
     if (!p.course && !p.date && !p.time) { U.toast('골프장·날짜·시간을 찾지 못했어요. 문자 내용을 확인해 주세요.'); return; }
     App.closeModal();
+    // 스크린 예약 문자를 라운딩 화면에 붙여넣으면 스크린으로 바꿔서 채움 (아직 장소를 안 골랐을 때만)
+    if (p.screen && this.kind === 'round' && !this.course && this.editIdx === null && !this.shared) {
+      this._pendingKindSwitch = true; this.setKind('screen'); this._pendingKindSwitch = false;
+      await new Promise(r => setTimeout(r, 30));
+    }
     const filled = [];
+    if (this.kind !== 'round' && p.playMin) {
+      const K = SCHED_KINDS[this.kind];
+      this.playMin = K.plays.includes(p.playMin) ? p.playMin : K.plays.reduce((a, b) => Math.abs(b - p.playMin) < Math.abs(a - p.playMin) ? b : a);
+      this.setPlayMin(this.playMin); filled.push('이용 시간');
+    }
+    if (this.kind === 'screen' && (p.room || p.people)) {
+      this.bookingNote = [p.room ? `${p.room}번 방` : '', p.people ? `${p.people}명` : ''].filter(Boolean).join(' · ');
+      const hint = U.$('#r-hint'); if (hint && !this.course) hint.textContent = `🎟️ ${this.bookingNote}`;
+      filled.push(p.room ? '방 번호' : '인원');
+    }
     if (p.date) {
       this.date = p.date;
       const el = U.$('#r-date'); if (el) { el.textContent = U.fmtDateShort(p.date); el.classList.remove('is-empty'); }
@@ -1030,15 +1156,15 @@ ${this._afterHTML()}
     if (p.time) {
       this.timeH = p.time.h; this.timeM = p.time.m;
       const el = U.$('#r-time'); if (el) { el.textContent = this._hm(p.time.h, p.time.m); el.classList.remove('is-empty'); }
-      filled.push('티오프');
+      filled.push(this.kind === 'round' ? '티오프' : '시작 시간');
     }
     if (p.course) {
       const input = U.$('#r-search'); if (input) input.value = p.course;
       try {
-        const res = await TmapAPI.searchPlace(p.course);
+        const res = await TmapAPI.searchPlace(this._kindQuery(p.course), this.kind === 'round');
         this.searchResults = res || [];
         const hit = this.bestCourseMatch(p.course, this.searchResults);
-        if (hit) { this.selectCourse(hit.id); filled.push('골프장'); }
+        if (hit) { this.selectCourse(hit.id); filled.push(this.kind === 'round' ? '골프장' : '매장'); }
         else if (input) this.search(p.course);   // 후보 목록에서 고르게
       } catch (e) { if (input) this.search(p.course); }
     }
@@ -1067,7 +1193,7 @@ ${this._afterHTML()}
   recentCourses() {
     const map = {};
     (State.schedules || []).forEach(x => {
-      if (!x || !x.course || !x.course.lat) return;
+      if (!x || !x.course || !x.course.lat || kindOf(x) !== this.kind) return;
       const k = x.course.id || x.course.name;
       const t = new Date(x.date).getTime() || 0;
       if (!map[k]) map[k] = { course: x.course, n: 0, last: 0 };
@@ -1085,6 +1211,7 @@ ${this._afterHTML()}
     this._recent = recent;
     const cur = this.course ? (this.course.id || this.course.name) : null;
     if (recent.length) return recent.map((c, i) => `<button type="button" class="v2-chip ${cur && (c.id || c.name) === cur ? 'on' : ''}" onclick="Register.pickRecentCourse(${i})">${U.esc(c.name)}</button>`).join('');
+    if (this.kind !== 'round') return '';   // 스크린·연습장·파3: 다녀온 곳이 생기면 보여 줌
     return [['남서울 CC', '남서울 CC'], ['아난티남해 CC', '아난티남해'], ['파인크리크 CC', '파인크리크'], ['해슬리 나인브릿지', '해슬리']]
       .map(([q, l]) => `<button type="button" class="v2-chip ${this.course && this.course.name && this.course.name.indexOf(l.replace(' CC', '')) >= 0 ? 'on' : ''}" onclick="U.$('#r-search').value=${U.jsq(q)}; Register.search(${U.jsq(q)});">${l}</button>`).join('');
   },
@@ -1476,7 +1603,7 @@ ${this._afterHTML()}
   },
 
   async createPlan() {
-    if (!this.course) { U.toast('⚠️ 골프장을 선택해주세요'); return; }
+    if (!this.course) { U.toast(`⚠️ ${U.josa((SCHED_KINDS[this.kind] || SCHED_KINDS.round).place, '을/를')} 선택해주세요`); return; }
     if (!this.date) { U.toast('⚠️ 날짜를 선택해주세요'); return; }
     if (this.timeH === null || this.timeM === null) { U.toast('⚠️ 시간을 선택해주세요'); return; }
     if (this.sg) {
@@ -1524,7 +1651,7 @@ ${this._afterHTML()}
     let startLng = valObj.lng;
 
     // 목표 골프장 도착 시간: 식사 유무에 따라 30분 또는 40분
-    const mannerTime = (this.hasMeal && this.mealRestaurant) ? 30 : 40;
+    const mannerTime = this.kind !== 'round' ? SCHED_KINDS[this.kind].early : (this.hasMeal && this.mealRestaurant) ? 30 : 40;
     const d = new Date(this.date);
     d.setHours(this.timeH, this.timeM, 0, 0);
     const arrivalTime = new Date(d.getTime() - mannerTime * 60000);  
@@ -1625,7 +1752,11 @@ ${this._afterHTML()}
       roundLength: this.roundLength || '18',
       showerMin: this.showerMin,
       afterMeet: this.afterMeet && this.afterMeet.mode !== 'asap' && this.afterMeet.time ? { mode: this.afterMeet.mode, time: this.afterMeet.time } : { mode: 'asap', time: '' },
-      routeEstimated: estimated
+      routeEstimated: estimated,
+      kind: this.kind || 'round',
+      playMin: this.kind !== 'round' ? (this.playMin || SCHED_KINDS[this.kind].play) : null,
+      practiceSub: this.kind === 'practice' ? this.practiceSub : null,
+      bookingNote: this.kind === 'screen' && this.bookingNote ? this.bookingNote : null
     };
 
     if (this.editIdx !== null) {
@@ -1670,9 +1801,27 @@ ${this._afterHTML()}
         if (!U.isNativeApp() && typeof HomeAdd !== 'undefined') setTimeout(() => HomeAdd.offer(prevIdx, true), 700);
         return;
       }
+      // 연습장·파3 매주 반복: 시작 날짜부터 8주 안의 고른 요일마다 한 개씩 (각각 알람이 따로 걸림)
+      const reps = (this.kind === 'practice' || this.kind === 'par3') && this.repeatDays.length ? this._repeatDates(this.date, this.repeatDays) : null;
+      if (reps && reps.length) {
+        const rid = 'r' + Date.now().toString(36);
+        const firstIdx = State.schedules.length;
+        for (const dt of reps) {
+          State.addSchedule(Object.assign({}, schedData, { date: dt, repeatId: rid, companions: [...schedData.companions] }));
+          if (State.saveFailed) { State.schedules.pop(); break; }
+        }
+        const made = State.schedules.length - firstIdx;
+        btn.innerHTML = originalText; btn.disabled = false;
+        if (!made) return;
+        U.toast(`✅ 매주 반복 일정 ${made}개를 만들었어요`);
+        this.repeatDays = [];
+        App.viewTimeline(firstIdx);
+        Timeline.alarmOn({ quiet: true });
+        return;
+      }
       State.addSchedule(schedData);
       if (State.saveFailed) { State.schedules.pop(); btn.innerHTML = originalText; btn.disabled = false; return; }
-      U.toast('✅ 스마트 플랜이 생성되었습니다!');
+      U.toast(this.kind === 'round' ? '✅ 스마트 플랜이 생성되었습니다!' : `✅ ${SCHED_KINDS[this.kind].label} 일정을 만들었어요`);
       btn.innerHTML = originalText; btn.disabled = false;
       this.shared = null;
       App.viewTimeline(State.schedules.length - 1);
@@ -1682,6 +1831,16 @@ ${this._afterHTML()}
       if (fromShare && !U.isNativeApp() && typeof HomeAdd !== 'undefined') setTimeout(() => HomeAdd.offer(State.schedules.length - 1), 700);
       else if (!asked) App.maybeInterstitialAfterCreate();
     }
+  },
+
+  /** 시작 날짜부터 8주 안에서 고른 요일의 날짜들 (시작 날짜가 고른 요일이 아니어도 그다음부터) */
+  _repeatDates(start, days, weeks = 8) {
+    const out = [], d0 = new Date(start); d0.setHours(0, 0, 0, 0);
+    for (let i = 0; i < weeks * 7; i++) {
+      const d = new Date(d0.getTime()); d.setDate(d0.getDate() + i);
+      if (days.includes(d.getDay())) out.push(d);
+    }
+    return out;
   },
 
   /** 단체 링크로 받은 일정을 막 저장했는데 로그인 안 함 → '새벽 알람은 로그인해야' 확인 창 (앱에서만 — 웹은 앱 설치 안내가 먼저)

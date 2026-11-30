@@ -150,6 +150,18 @@ const POST_MEAL_OPTS = [40, 60, 120];
 const POST_MEAL_DEFAULT = 120;
 const postMealMinOf = (s) => POST_MEAL_OPTS.includes(Number(s && s.postMealMin)) ? Number(s.postMealMin) : POST_MEAL_DEFAULT;
 
+/* ── 일정 종류: 라운딩 · 스크린 · 연습장 · 파3 (11/30)
+ *  early: 시작 몇 분 전에 도착 · prep: 기본 준비 시간 · plays: 이용(머무는) 시간 선택지 · q: 검색 때 붙일 말 ── */
+const SCHED_KINDS = {
+  round:    { label: '라운딩', icon: '⛳', place: '골프장', placeQ: '어느 골프장인가요?', startQ: '언제 티오프인가요?', start: '티오프', early: 40, prep: 30, q: '' },
+  screen:   { label: '스크린', icon: '🖥️', place: '스크린 골프장', placeQ: '어느 스크린 골프장인가요?', startQ: '언제 시작하나요?', start: '시작', early: 10, prep: 20, plays: [90, 120, 150, 180], play: 120, q: '스크린골프', ph: '매장 이름 검색 (골프존, 카카오VX…)' },
+  practice: { label: '연습장', icon: '🏌️', place: '연습장', placeQ: '어느 연습장인가요?', startQ: '언제 가나요?', start: '시작', early: 0, prep: 10, plays: [60, 90, 120, 180], play: 90, q: '골프연습장', ph: '연습장 이름 검색' },
+  par3:     { label: '파3', icon: '🚩', place: '파3', placeQ: '어느 파3인가요?', startQ: '언제 티오프인가요?', start: '티오프', early: 20, prep: 20, plays: [90, 120, 150, 180], play: 120, q: '파3 골프', ph: '파3 이름 검색' },
+};
+const kindOf = (s) => s && SCHED_KINDS[s.kind] ? s.kind : 'round';
+const kindInfo = (s) => SCHED_KINDS[kindOf(s)];
+const playLabel = (m) => m % 60 ? (m >= 60 ? Math.floor(m / 60) + '시간' : '') + (m % 60) + '분' : (m / 60) + '시간';
+
 /* ── App State ── */
 const State = {
   screen: 'home',
@@ -253,7 +265,8 @@ const State = {
     const th = isNaN(thRaw) ? 7 : thRaw;
     const tm = isNaN(tmRaw) ? 0 : tmRaw;
     const teeTotal = th * 60 + tm;
-    const mannerTime = (s.hasMeal && s.mealRestaurant) ? 30 : 40;
+    const kind = kindOf(s), KI = SCHED_KINDS[kind];
+    const mannerTime = kind !== 'round' ? KI.early : (s.hasMeal && s.mealRestaurant) ? 30 : 40;
     const arrival = teeTotal - mannerTime;
 
     let tl = {};
@@ -359,9 +372,10 @@ const State = {
 
     // 라운딩 끝나고: 라운딩(18홀 5시간 30분·9홀 2시간 45분) → 샤워·환복(기본 30분) → 골프장 출발
     //  afterMeet.mode: 'asap'(끝나는 대로) · 'lobby'(로비에서 ○시) · 'place'(뒤풀이 장소에서 ○시)
-    const roundMin = ROUND_LENGTHS[s.roundLength] ? ROUND_LENGTHS[s.roundLength].min : ROUND_LENGTHS['18'].min;
-    const shower = SHOWER_OPTS.includes(Number(s.showerMin)) ? Number(s.showerMin) : SHOWER_DEFAULT;
+    const roundMin = kind !== 'round' ? (Number(s.playMin) > 0 ? Number(s.playMin) : KI.play) : ROUND_LENGTHS[s.roundLength] ? ROUND_LENGTHS[s.roundLength].min : ROUND_LENGTHS['18'].min;
+    const shower = kind !== 'round' ? 0 : SHOWER_OPTS.includes(Number(s.showerMin)) ? Number(s.showerMin) : SHOWER_DEFAULT;
     const playEnd = teeTotal + roundMin;
+    tl.kind = kind;
     tl.roundMin = roundMin;
     tl.roundEnd = this.mToTime(playEnd);
     tl.showerMin = shower;

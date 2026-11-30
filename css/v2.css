@@ -928,3 +928,20 @@ html[data-size="large"] .v2-new-pair { grid-template-columns: minmax(0, 1fr); }
 .wheel-item .wd { font-size: 0.78em; font-weight: 600; margin-left: 3px; color: var(--text-400); }
 .wheel-item .wd.sat { color: #2563eb; } .wheel-item .wd.sun { color: #dc2626; }
 .gp-wd { margin-left: 4px; font-weight: 700; color: var(--text-400); } .gp-wd.sat { color: #2563eb; } .gp-wd.sun { color: #dc2626; }
+
+/* 11/30 일정 종류 (라운딩 · 스크린 · 연습장 · 파3) */
+.r-kind-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 12px 16px 4px; background: #fff; }
+.r-kind-tabs button { height: 62px; border: 1px solid var(--v2-line); background: #fff; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 0.8125rem; font-weight: 800; color: #475569; cursor: pointer; }
+.r-kind-tabs button i { font-style: normal; font-size: 1.25rem; line-height: 1; }
+.r-kind-tabs button.on { background: var(--v2-navy); border-color: var(--v2-navy); color: #fff; }
+.r-paste-big { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 12px; padding: 12px 14px; border-radius: 12px; border: 1.5px dashed #2563eb; background: #eff6ff; color: #1d4ed8; font-weight: 800; font-size: 0.9rem; text-align: left; cursor: pointer; }
+.r-paste-big small { display: block; font-weight: 600; color: #3b82f6; font-size: 0.75rem; margin-top: 2px; }
+.r-sub-l { margin: 14px 0 6px; font-size: 0.8125rem; font-weight: 700; color: #64748b; }
+.r-sub-l small { font-weight: 600; color: #94a3b8; }
+.r-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.r-days button { height: 40px; border: 1px solid var(--v2-line); background: #fff; border-radius: 10px; font-weight: 800; color: #475569; cursor: pointer; }
+.r-days button.on { background: var(--v2-green); border-color: var(--v2-green); color: #fff; }
+.v2-kind { display: inline-block; font-size: 0.72rem; font-weight: 800; border-radius: 999px; padding: 3px 8px; margin-right: 6px; vertical-align: 2px; }
+.v2-kind.screen { background: #ede9fe; color: #6d28d9; }
+.v2-kind.practice { background: #dcfce7; color: #15803d; }
+.v2-kind.par3 { background: #ffedd5; color: #c2410c; }

@@ -104,13 +104,15 @@ const Timeline = {
         extra: (rv.count > 0 ? ReviewStore.renderStars(rv.avgRating, rv.count) : '') + (roundOver ? `<button class="v2-step-act" style="padding-left:0" onclick="ReviewStore.openRatingModal(${U.jsq(tl.restaurantName)}, ${U.jsq(s.course.name)})">식당 평가하기</button>` : '') });
       steps.push({ key: 'restDepart', time: tl.restDepart, ico: I.car, title: '골프장으로 출발', depart: true, sub: `${s.course.name}까지 약 ${tl.restTravelDur}분`, nav: { to: course, from: rest } });
     }
-    steps.push({ key: 'arrival', time: tl.arrival, ico: I.pin, title: '클럽하우스 도착', inlineSub: `${tl.hasMeal ? '환복' : '조식·환복'} · 여유 ${tl.mannerTime}분` });
-    steps.push({ key: 'tee', time: tl.teeOff, tee: true, title: `티오프 · ${(ROUND_LENGTHS[s.roundLength] || ROUND_LENGTHS['18']).label}` });
+    const KI = kindInfo(s), RD = kindOf(s) === 'round';
+    if (RD) steps.push({ key: 'arrival', time: tl.arrival, ico: I.pin, title: '클럽하우스 도착', inlineSub: `${tl.hasMeal ? '환복' : '조식·환복'} · 여유 ${tl.mannerTime}분` });
+    else if (tl.mannerTime > 0) steps.push({ key: 'arrival', time: tl.arrival, ico: I.pin, title: `${KI.place} 도착`, inlineSub: `${KI.start} ${tl.mannerTime}분 전${s.bookingNote ? ' · ' + s.bookingNote : ''}` });
+    steps.push({ key: 'tee', time: tl.teeOff, tee: true, title: RD ? `티오프 · ${(ROUND_LENGTHS[s.roundLength] || ROUND_LENGTHS['18']).label}` : `${KI.label} ${KI.start} · ${playLabel(tl.roundMin || KI.play)}` });
     // 라운딩 끝나고: 종료 → 샤워·환복 → (로비 약속) → 뒤풀이 출발·도착
     if (tl.roundEnd) {
       const sh = tl.showerMin != null ? tl.showerMin : 30;
-      steps.push({ key: 'roundEnd', time: tl.roundEnd, ico: I.pin, title: '라운딩 종료',
-        inlineSub: sh ? `샤워·환복 ${sh}분${tl.afterMode === 'asap' ? ` · ${tl.showerEnd} 준비 끝` : ''}` : '샤워 없이 바로 출발' });
+      steps.push({ key: 'roundEnd', time: tl.roundEnd, ico: I.pin, title: RD ? '라운딩 종료' : `${KI.label} 끝`,
+        inlineSub: !RD ? '끝나면 바로 출발' : sh ? `샤워·환복 ${sh}분${tl.afterMode === 'asap' ? ` · ${tl.showerEnd} 준비 끝` : ''}` : '샤워 없이 바로 출발' });
     }
     if (tl.afterMode === 'lobby' && tl.meetTime) {
       steps.push({ key: 'lobby', time: tl.meetTime, ico: I.pin, title: '로비에서 만나기',
@@ -175,7 +177,7 @@ const Timeline = {
           <div class="v2-card">
             <div class="v2-tl-head">
               <div style="min-width:0;"><div class="v2-tl-name">${U.esc(s.course.name)}</div>
-              <div class="v2-tl-meta">${d.getMonth() + 1}월 ${d.getDate()}일 (${U.DAYS[d.getDay()]}) · 티오프 ${U.esc(s.teeOff)}${region ? ' · ' + U.esc(region) : ''}</div></div>
+              <div class="v2-tl-meta">${d.getMonth() + 1}월 ${d.getDate()}일 (${U.DAYS[d.getDay()]}) · ${kindInfo(s).start} ${U.esc(s.teeOff)}${region ? ' · ' + U.esc(region) : ''}</div></div>
               <span class="v2-pill ${diff < 0 ? 'blue' : 'green'}">${diff === 0 ? '오늘' : diff > 0 ? 'D-' + diff : '지난 라운딩'}</span>
             </div>
             <div class="v2-alarm-box${on ? '' : ' off'}" id="tl-alarm-box">
@@ -266,9 +268,9 @@ const Timeline = {
       const left = mt >= 60 ? `${Math.floor(mt / 60)}시간 ${mt % 60 ? (mt % 60) + '분' : ''}`.trim() : `${mt}분`;
       card.innerHTML = `
       <div class="v2-now">
-        <div class="v2-now-top"><span>지금 할 일</span><span class="v2-pill yellow">${now < at(a.time) ? '골프장 가는 중' : '티오프까지 ' + left}</span></div>
+        <div class="v2-now-top"><span>지금 할 일</span><span class="v2-pill yellow">${now < at(a.time) ? (kindOf(s) === 'round' ? '골프장' : kindInfo(s).place) + ' 가는 중' : kindInfo(s).start + '까지 ' + left}</span></div>
         <div class="v2-now-main"><b>${a.time}</b><span>${U.esc(a.title)}</span></div>
-        <div class="v2-now-desc">${a.key === 'arrival' ? a.time + ' 도착 목표 · ' : ''}티오프 ${steps[teeI].time}까지 ${left}${a.inlineSub ? ' · ' + U.esc(a.inlineSub) : ''}</div>
+        <div class="v2-now-desc">${a.key === 'arrival' ? a.time + ' 도착 목표 · ' : ''}${kindInfo(s).start} ${steps[teeI].time}까지 ${left}${a.inlineSub ? ' · ' + U.esc(a.inlineSub) : ''}</div>
         ${now < at(a.time) ? this.etaLineHtml(s, 'tl-now-eta') : ''}
         ${ni >= 0 ? `<div class="v2-now-btns">
           <button class="tmap" onclick="Timeline.navStep(${ni}, 'tmap')">TMAP</button>
@@ -449,7 +451,9 @@ const Timeline = {
       (s.afterMeet && s.afterMeet.mode) || 'asap',            // arr[27]: 끝나고 모이는 방식
       (s.afterMeet && s.afterMeet.mode !== 'asap' && s.afterMeet.time) || '', // arr[28]: 약속 시각
       String(s.sharedFrom || State.aidOf(s) || '').replace(/[^0-9a-z]/gi, '').slice(0, 20),  // arr[29]: 원본 일정 번호 (고쳐서 다시 보내면 받은 쪽 일정을 바꿔 끼움)
-      s.hasPostMeal ? postMealMinOf(s) : ''                    // arr[30]: 뒤풀이 머무는 시간(분)
+      s.hasPostMeal ? postMealMinOf(s) : '',                   // arr[30]: 뒤풀이 머무는 시간(분)
+      kindOf(s) === 'round' ? '' : kindOf(s),                  // arr[31]: 일정 종류 (스크린·연습장·파3)
+      kindOf(s) === 'round' ? '' : (Number(s.playMin) || '')   // arr[32]: 이용 시간(분)
     ];
     // 한글을 %EC%98%A4… 로 풀지 않고 짧은 코드(?b=)로 묶음 — 링크 길이 약 1/3
     const packed = btoa(unescape(encodeURIComponent(arr.join('|')))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -937,8 +941,8 @@ const Timeline = {
         if (tl.homeDepart) events.push({ isNative: true, time: tl.homeDepart, title: '이동', msg: this.pickupLine(s) ? `출발 시간입니다! ${this.pickupLine(s)} 🚗` : '출발 시간입니다! 목적지로 출발하세요 🚗', icon: iHome, emoji: '🚗' });
         if (tl.mealStart) events.push({ time: tl.mealStart, title: '식사', msg: '식당 예약 시간입니다. 든든한 식사 하세요 🍽️', icon: iMeal, emoji: '🍚' });
         if (tl.restDepart) events.push({ isNative: true, time: tl.restDepart, title: '이동', msg: '골프장으로 출발할 시간입니다 🚙', icon: iRest, emoji: '🚗' });
-        if (tl.arrival) events.push({ time: tl.arrival, title: '도착', msg: '클럽하우스 도착 시간입니다. 환복을 준비하세요 🏌️', icon: iArrive, emoji: '👔' });
-        if (tl.teeOff) events.push({ time: tl.teeOff, title: '티오프', msg: '곧 티오프 시간입니다! 멋진 라운딩 되세요 ⛳', icon: iTee, emoji: '⛳' });
+        if (tl.arrival && (kindOf(s) === 'round' || tl.mannerTime > 0)) events.push({ time: tl.arrival, title: '도착', msg: kindOf(s) === 'round' ? '클럽하우스 도착 시간입니다. 환복을 준비하세요 🏌️' : `${kindInfo(s).place} 도착 시간입니다 🏌️`, icon: iArrive, emoji: '👔' });
+        if (tl.teeOff) events.push({ time: tl.teeOff, title: kindInfo(s).start, msg: kindOf(s) === 'round' ? '곧 티오프 시간입니다! 멋진 라운딩 되세요 ⛳' : `곧 ${kindInfo(s).label} ${kindInfo(s).start} 시간입니다 ${kindInfo(s).icon}`, icon: iTee, emoji: '⛳' });
 
         const timelineData = events.map(ev => ({
           time: ev.time,
@@ -1017,8 +1021,8 @@ const Timeline = {
     if (tl.homeDepart) events.push({ isNative: true, time: tl.homeDepart, title: '이동', msg: this.pickupLine(s) ? `출발 시간입니다! ${this.pickupLine(s)} 🚗` : '출발 시간입니다! 목적지로 출발하세요 🚗', icon: iHome, emoji: '🚗' });
     if (tl.mealStart) events.push({ time: tl.mealStart, title: '식사', msg: '식당 예약 시간입니다. 든든한 식사 하세요 🍽️', icon: iMeal, emoji: '🍚' });
     if (tl.restDepart) events.push({ isNative: true, time: tl.restDepart, title: '이동', msg: '골프장으로 출발할 시간입니다 🚙', icon: iRest, emoji: '🚗' });
-    if (tl.arrival) events.push({ time: tl.arrival, title: '도착', msg: '클럽하우스 도착 시간입니다. 환복을 준비하세요 🏌️', icon: iArrive, emoji: '👔' });
-    if (tl.teeOff) events.push({ time: tl.teeOff, title: '티오프', msg: '곧 티오프 시간입니다! 멋진 라운딩 되세요 ⛳', icon: iTee, emoji: '⛳' });
+    if (tl.arrival && (kindOf(s) === 'round' || tl.mannerTime > 0)) events.push({ time: tl.arrival, title: '도착', msg: kindOf(s) === 'round' ? '클럽하우스 도착 시간입니다. 환복을 준비하세요 🏌️' : `${kindInfo(s).place} 도착 시간입니다 🏌️`, icon: iArrive, emoji: '👔' });
+    if (tl.teeOff) events.push({ time: tl.teeOff, title: kindInfo(s).start, msg: kindOf(s) === 'round' ? '곧 티오프 시간입니다! 멋진 라운딩 되세요 ⛳' : `곧 ${kindInfo(s).label} ${kindInfo(s).start} 시간입니다 ${kindInfo(s).icon}`, icon: iTee, emoji: '⛳' });
 
     const timelineData = events.map(ev => ({
       time: ev.time,

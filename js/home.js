@@ -32,12 +32,14 @@ const Home = {
     };
     const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
     const prep = tl.prepStart, dep = tl.homeDepart, tee = tl.teeOff || s.teeOff;
+    const KI = kindInfo(s), RD = kindOf(s) === 'round';
+    const W = RD ? '라운딩' : KI.label, TS = KI.start;   // 스크린·연습장·파3: '오늘 스크린!' · '시작까지 20분'
 
     if (diffDays <= 0) {
       const tPrep = at(prep), tDep = at(dep), tTee = at(tee);
       const rl = (typeof ROUND_LENGTHS !== 'undefined' && (ROUND_LENGTHS[s.roundLength] || ROUND_LENGTHS['18'])) || { min: 300 };
-      const tEnd = tTee ? new Date(tTee.getTime() + rl.min * 60000) : null;
-      if (tPrep && now < tPrep) return { heading: `오늘 라운딩!<br>${prep} 준비 시작`, btnText: '출발 타임라인 확인' };
+      const tEnd = tTee ? new Date(tTee.getTime() + (RD ? rl.min : (Number(s.playMin) || KI.play)) * 60000) : null;
+      if (tPrep && now < tPrep) return { heading: `오늘 ${W}!<br>${prep} 준비 시작`, btnText: '출발 타임라인 확인' };
       if (tDep && now < tDep) return { heading: `${tDep - now < 3600000 ? `출발까지 ${left(tDep)}` : `${dep} 출발`},<br>준비물 챙기셨나요?`, btnText: '출발 타임라인 확인' };
       // 11/24: 출발 시각이 5분 넘게 지났는데 '출발했어요'·자동 길안내 기록이 없으면 (늦잠) — 한 줄 제목 + 지금 나가면 몇 시 도착
       try {
@@ -60,8 +62,9 @@ const Home = {
       // 친구 집(집결지) 들르는 날: 출발한 뒤 픽업 전에는 '05:28 ○○ 픽업'
       const tMeet = tl.hasMeetingPoint ? at(tl.meetArrival) : null;
       if (tMeet && now < tMeet) return { heading: `${tl.meetArrival} ${U.esc(this.shortName(tl.meetingPointName))} 픽업,<br>안전 운전하세요.`, btnText: '타임라인 보기', eta: true };
-      if (tTee && now < tTee) return { heading: `${tTee - now < 3600000 ? `티오프까지 ${left(tTee)}` : `티오프 ${tee}`},<br>안전 운전하세요.`, btnText: '타임라인 보기', eta: true };
-      if (tEnd && now < tEnd) return { heading: `즐거운 라운딩<br>되세요! ⛳`, btnText: '타임라인 보기' };
+      if (tTee && now < tTee) return { heading: `${tTee - now < 3600000 ? `${TS}까지 ${left(tTee)}` : `${TS} ${tee}`},<br>안전 운전하세요.`, btnText: '타임라인 보기', eta: true };
+      if (tEnd && now < tEnd) return { heading: RD ? `즐거운 라운딩<br>되세요! ⛳` : kindOf(s) === 'practice' ? `오늘도 연습<br>화이팅! 🏌️` : `즐거운 ${W}<br>되세요! ${KI.icon}`, btnText: '타임라인 보기' };
+      if (kindOf(s) === 'practice') return { heading: `오늘 연습<br>수고하셨어요!`, btnText: '타임라인 보기' };
       let rec = null;
       try {
         const all = JSON.parse(localStorage.getItem('bp_records_v1') || '{}');
@@ -73,9 +76,9 @@ const Home = {
       if (rec) return { heading: `${typeof rec.score === 'number' ? '오늘 ' + rec.score + '타,' : '오늘 라운딩,'}<br>수고하셨어요!`, btnText: '기록 보기', btnAction: "App.navigate('record')" };
       return { heading: `오늘 라운딩<br>어떠셨어요?`, btnText: '스코어 기록하기', btnAction: "Home.openScoreForm()" };
     }
-    if (diffDays === 1) return { heading: `내일 라운딩,<br>오늘은 일찍 쉬세요.` };
-    if (diffDays <= 6) return { heading: `${DAYS[dateObj.getDay()]}요일 라운딩,<br>준비물 미리 챙겨요.` };
-    return { heading: `라운딩까지 ${diffDays}일,<br>동선은 준비 완료!` };
+    if (diffDays === 1) return { heading: RD ? `내일 라운딩,<br>오늘은 일찍 쉬세요.` : `내일 ${W},<br>${tee} ${TS}이에요.` };
+    if (diffDays <= 6) return { heading: `${DAYS[dateObj.getDay()]}요일 ${W},<br>준비물 미리 챙겨요.` };
+    return { heading: `${W}까지 ${diffDays}일,<br>동선은 준비 완료!` };
   },
 
   /** 히어로에 넣을 짧은 장소 이름 (주소가 길면 앞부분만) */
@@ -142,7 +145,7 @@ const Home = {
     // 상단 히어로: 예전 G라운지 스타일 (문구 + 미니 타임라인 + 골퍼 그림)
     const arrow = '<div class="mini-tl-arrow"><svg viewBox="0 0 24 24" width="11" height="11" stroke="currentColor" stroke-width="2.5" fill="none"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>';
     let subTag = '스마트 라운딩 플래너', mainHeading = '첫 라운딩을<br>등록해 보세요.', btnText = '새 일정 등록하기', btnAction = "App.navigate('register')";
-    let dep = '--:--', arr = '--:--', tee = '--:--', etaHtml = '', pick = '';
+    let dep = '--:--', arr = '--:--', tee = '--:--', etaHtml = '', pick = '', tagArr = '골프장', tagTee = '티오프';
     if (!upcoming.length && (State.schedules || []).length) mainHeading = '다음 라운딩을<br>등록해 보세요.';   // 지난 라운딩만 있을 때
     if (upcoming.length) {
       const s = upcoming[0];
@@ -160,6 +163,8 @@ const Home = {
       btnAction = msg.btnAction || `App.viewTimeline(${idx})`;
       if (msg.eta) { try { etaHtml = Timeline.etaLineHtml(s, 'home-eta', 'margin:-6px 0 12px', msg.notLeft ? { notLeft: msg.notLeft } : null); } catch (e) { etaHtml = ''; } }   // 가는 중: 지금 길로 몇 시 도착
       dep = tl.homeDepart || '--:--'; arr = tl.arrival || '--:--'; tee = tl.teeOff || s.teeOff || '--:--';
+      tagArr = kindOf(s) === 'round' ? '골프장' : '도착'; tagTee = kindInfo(s).start;
+      if (kindOf(s) !== 'round') subTag = `<span class="v2-kind ${kindOf(s)}">${kindInfo(s).label}</span>` + subTag;
       pick = tl.hasMeetingPoint && tl.meetArrival ? tl.meetArrival : '';   // 친구 집 픽업도 작은 동선에 표시
     }
     // 내 일정으로 등록하지 않은 단체 라운딩이 다음 일정이면: 등록하라고 안내 (출발·골프장·티오프는 등록해야 계산됨)
@@ -215,9 +220,9 @@ const Home = {
               ${arrow}${pick ? `
               <div class="mini-tl-node"><span class="mini-tl-tag tag-depart">픽업</span><span class="mini-tl-val">${pick}</span></div>
               ${arrow}` : ''}
-              <div class="mini-tl-node"><span class="mini-tl-tag tag-arrival">골프장</span><span class="mini-tl-val">${arr}</span></div>
+              <div class="mini-tl-node"><span class="mini-tl-tag tag-arrival">${tagArr}</span><span class="mini-tl-val">${arr}</span></div>
               ${arrow}
-              <div class="mini-tl-node highlight"><span class="mini-tl-tag tag-teeoff">티오프</span><span class="mini-tl-val">${tee}</span></div>
+              <div class="mini-tl-node highlight"><span class="mini-tl-tag tag-teeoff">${tagTee}</span><span class="mini-tl-val">${tee}</span></div>
             </div>` : ''}
             <button class="glounge-pill-btn" onclick="${btnAction}">${btnText}
               <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2.5" fill="none"><polyline points="9 18 15 12 9 6"></polyline></svg>
