@@ -352,6 +352,10 @@ ${this._sharedCardHTML()}
             </div>
             <p class="v2-hint" id="r-hint" style="margin-top:8px;"></p>
             ${this.quickCoursesHTML()}
+            ${R ? `<div class="r-recent-l">몇 홀 치세요?</div>
+            <div class="v2-opts c2" id="r-round-pills">
+              ${Object.keys(ROUND_LENGTHS).map(k => `<button type="button" class="pill v2-pill2 ${k === this.roundLength ? 'on' : ''}" data-k="${k}" onclick="Register.setRoundLength('${k}', this)"><b>${ROUND_LENGTHS[k].label}</b><small>${ROUND_LENGTHS[k].desc.replace('라운딩 약 ', '')}</small></button>`).join('')}
+            </div>` : ''}
             ${this.kind === 'practice' ? `<div class="v2-opts c3" style="margin-top:12px;">${[['indoor', '인도어'], ['field', '필드형'], ['screen', '스크린 연습']].map(([k, t]) => `<button type="button" class="${this.practiceSub === k ? 'on' : ''}" onclick="Register.setPracticeSub('${k}')">${t}</button>`).join('')}</div>` : ''}
             ${this.kind === 'screen' && !isEdit ? `<button type="button" class="r-paste-big" onclick="Register.openPasteBooking()">${U.ico('clip', 18)}<span>예약 문자 붙여넣기로 한 번에 채우기<small>골프존·카카오VX 예약 문자를 그대로 붙여넣으세요</small></span></button>` : ''}
             ${this.bookingNote ? `<p class="v2-hint" style="margin-top:8px;">${U.esc(this.bookingNote)}</p>` : ''}
@@ -363,10 +367,11 @@ ${this._sharedCardHTML()}
 
           <div class="v2-card">
             <div class="v2-q"><em id="r-q2">2</em>${K.startQ}</div>
-            <div class="v2-field2">
-              <button class="v2-field" onclick="Register.openDatePicker()"><span>${this.repeatDays.length ? '시작 날짜' : '날짜'}</span><b class="${this.date ? '' : 'is-empty'}" id="r-date">${this.date ? U.fmtDateShort(new Date(this.date)) : '날짜 선택'}</b></button>
-              <button class="v2-field" onclick="Register.openTimePicker()"><span>${this.kind === 'practice' ? '도착 시간' : K.start + ' 시간'}</span><b class="${this.timeH === null ? 'is-empty' : ''}" id="r-time">${this.timeH === null ? '시간 선택' : this._hm(this.timeH, this.timeM)}</b></button>
-            </div>
+            <button type="button" class="r-dt" onclick="Register.openDateTimePicker()">
+              <span class="r-dt-txt"><small id="r-dt-rel">${this._dtRel()}</small><b id="r-dt" class="${this.date && this.timeH !== null ? '' : 'is-empty'}">${this._dtText()}</b></span>
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+            </button>
+            <span id="r-date" hidden></span><span id="r-time" hidden></span>
 ${R ? '' : this._playHTML()}
           </div>
 
@@ -500,7 +505,7 @@ ${this._afterHTML()}
     const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
     document.querySelectorAll('#r-days button').forEach(b => b.classList.toggle('on', this.repeatDays.includes(DAYS.indexOf(b.textContent))));
     const h = U.$('#r-rep-hint'); if (h) h.textContent = this._repeatHint();
-    const dl = U.$('#r-date'); if (dl && dl.previousElementSibling) dl.previousElementSibling.textContent = this.repeatDays.length ? '시작 날짜' : '날짜';
+    this._syncDT();
     U.haptic();
   },
 
@@ -534,6 +539,7 @@ ${this._afterHTML()}
   },
 
   updateProgress() {
+    this._syncDT();
     { const ml = U.$('#r-meal-label'); if (ml) ml.textContent = this._mealLabel(); }
     // '라운딩 끝나고' 미리보기: 티오프·뒤풀이가 바뀌면 바로 다시 계산 (뒤풀이를 켜고 끄면 '뒤풀이 장소에서' 선택지도 바뀜)
     try {
@@ -646,6 +652,117 @@ ${this._afterHTML()}
     this.renderCourseChips();
     this.updateProgress();
     U.toast(`⛳ ${this.course.name || c.place_name || c.name || '골프장'} 선택 완료`); U.haptic();
+  },
+
+  /** 한 칸 표시: 위 작은 글씨(모레 · 티오프), 큰 글씨(12월 4일 (금) 오전 7:00) */
+  _dtRel() {
+    const K = SCHED_KINDS[this.kind] || SCHED_KINDS.round;
+    const lab = this.kind === 'practice' ? '도착' : K.start;
+    const pre = this.repeatDays && this.repeatDays.length ? '시작일 · ' : '';
+    if (!this.date) return pre + lab;
+    const d = new Date(this.date); d.setHours(0, 0, 0, 0);
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    const n = Math.round((d - t) / 864e5);
+    const rel = n === 0 ? '오늘' : n === 1 ? '내일' : n === 2 ? '모레' : n < 0 ? '지난 날짜' : `${n}일 뒤`;
+    return `${pre}${rel} · ${lab}`;
+  },
+  _ampm(h, m) { return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(m || 0).padStart(2, '0')}`; },
+  _dtText() {
+    const d = this.date ? U.fmtDateShort(new Date(this.date)) : '', t = this.timeH !== null && this.timeH !== undefined ? this._ampm(this.timeH, this.timeM) : '';
+    if (d && t) return `${d} ${t}`;
+    if (d) return `${d} · 시간 선택`;
+    if (t) return `날짜 선택 · ${t}`;
+    return '날짜·시간 선택';
+  },
+  _syncDT() {
+    const r = U.$('#r-dt-rel'), b = U.$('#r-dt'); if (!r || !b) return;
+    r.textContent = this._dtRel(); b.textContent = this._dtText();
+    b.classList.toggle('is-empty', !(this.date && this.timeH !== null && this.timeH !== undefined));
+  },
+
+  /** 골프장·출발지를 알면 고른 시각 기준으로 준비·출발·도착을 어림 계산 (등록 화면 미리보기와 같은 방식) */
+  _estLine(tee) {
+    const K = SCHED_KINDS[this.kind] || SCHED_KINDS.round;
+    const st = this._startObj();
+    if (!(this.course && this.course.lat && st)) return `${K.place || '골프장'}·출발지를 넣으면 준비·출발 시간도 같이 계산해요`;
+    const meal = this.hasMeal && this.mealRestaurant && this.mealRestaurant.lat;
+    const manner = this.kind !== 'round' ? K.early : meal ? 30 : 40;
+    const mp = this.hasMeetingPoint && this.meetingPointObj && this.meetingPointObj.lat ? this.meetingPointObj : null;
+    const from = mp || st, lead = mp ? this.estimateDriveMin(st.lng, st.lat, mp.lng, mp.lat) + 10 : 0;
+    const travel = meal ? lead + this.estimateDriveMin(from.lng, from.lat, this.mealRestaurant.lng, this.mealRestaurant.lat) + this.mealDuration + (this.mealRestaurant.distMin || 15)
+      : lead + this.estimateDriveMin(from.lng, from.lat, this.course.lng, this.course.lat);
+    const f = x => { x = ((x % 1440) + 1440) % 1440; return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
+    const arr = tee - manner, dep = arr - travel, prep = dep - this.prep;
+    return `<b>준비 ${f(prep)}</b> · 출발 ${f(dep)} · ${f(arr)} 도착<small>${manner ? `${K.start} ${manner}분 전 도착 · ` : ''}이동 약 ${travel}분 (어림)</small>`;
+  },
+
+  openDateTimePicker() {
+    const K = SCHED_KINDS[this.kind] || SCHED_KINDS.round;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const cur = this.date ? new Date(this.date) : new Date(today.getTime() + 864e5);
+    cur.setHours(0, 0, 0, 0);
+    const BACK = 14, AHEAD = 400;
+    const days = [];
+    for (let i = -BACK; i <= AHEAD; i++) days.push(new Date(today.getTime() + i * 864e5));
+    let curIdx = days.findIndex(d => d.getTime() === cur.getTime()); if (curIdx < 0) curIdx = BACK + 1;
+    const REL = { 0: '오늘', 1: '내일', 2: '모레' };
+    const dayHtml = days.map((d, i) => { const n = i - BACK, w = d.getDay(); return `<div class="wheel-item" data-val="${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}">${REL[n] ? `<em>${REL[n]}</em>` : ''}${d.getMonth() + 1}월 ${d.getDate()}일 <span class="wd${w === 6 ? ' sat' : w === 0 ? ' sun' : ''}">(${U.DAYS[w]})</span></div>`; }).join('');
+    const h0 = this.timeH !== null && this.timeH !== undefined ? this.timeH : 7, m0 = this.timeM || 0;
+    const REPEAT = 40, MID = 20;
+    let hourItems = '', minItems = '';
+    for (let i = 1; i <= 12; i++) hourItems += `<div class="wheel-item" data-val="${i}">${i}</div>`;
+    for (let i = 0; i < 60; i++) minItems += `<div class="wheel-item" data-val="${i}">${String(i).padStart(2, '0')}</div>`;
+    const content = `
+      <div class="wheel-picker r-dtw">
+        <div class="wheel-sel-bar"></div>
+        <div class="wheel-col w-d" id="w-dt-day">${dayHtml}</div>
+        <div class="wheel-col w-a" id="w-dt-ampm"><div class="wheel-item" data-val="am">오전</div><div class="wheel-item" data-val="pm">오후</div></div>
+        <div class="wheel-col w-h" id="w-dt-hour">${hourItems.repeat(REPEAT)}</div>
+        <div class="wheel-col w-m" id="w-dt-min">${minItems.repeat(REPEAT)}</div>
+      </div>
+      <div class="r-dtw-sum" id="r-dtw-sum"></div>
+      <div class="r-dtw-btns"><button type="button" class="c" onclick="App.closeModal()">취소</button><button type="button" class="s" onclick="Register.confirmDateTime()">선택</button></div>`;
+    App.showModal(K.startQ, content);
+    setTimeout(() => {
+      const H = 44, cD = U.$('#w-dt-day'), cA = U.$('#w-dt-ampm'), cH = U.$('#w-dt-hour'), cM = U.$('#w-dt-min');
+      if (!cD) return;
+      cD.scrollTop = curIdx * H;
+      cA.scrollTop = (h0 >= 12 ? 1 : 0) * H;
+      cH.scrollTop = (MID * 12 + (h0 % 12 || 12) - 1) * H;
+      cM.scrollTop = (MID * 60 + m0) * H;
+      const sum = () => { const v = this._readDT(); const s = U.$('#r-dtw-sum'); if (v && s) s.innerHTML = this._estLine(v.h * 60 + v.m); };
+      [cD, cA, cH, cM].forEach(col => {
+        col.addEventListener('scroll', () => { clearTimeout(col.snapTimer); col.snapTimer = setTimeout(() => { Register.updateWheelActive(col); sum(); }, 60); });
+        Register.updateWheelActive(col);
+      });
+      sum();
+    }, 100);
+  },
+
+  _readDT() {
+    const H = 44, val = id => { const c = U.$('#' + id); if (!c) return null; const it = c.querySelectorAll('.wheel-item')[Math.round(c.scrollTop / H)]; return it ? it.dataset.val : null; };
+    const d = val('w-dt-day'), a = val('w-dt-ampm'), hh = val('w-dt-hour'), mm = val('w-dt-min');
+    if (!d || !a || !hh || mm === null) return null;
+    let h = parseInt(hh, 10) % 12; if (a === 'pm') h += 12;
+    const [y, mo, dd] = d.split('-').map(Number);
+    return { date: new Date(y, mo - 1, dd), h, m: parseInt(mm, 10) };
+  },
+
+  confirmDateTime() {
+    const v = this._readDT(); if (!v) return;
+    const apply = () => {
+      this.date = v.date; this.timeH = v.h; this.timeM = v.m;
+      const de = U.$('#r-date'); if (de) { de.textContent = U.fmtDateShort(v.date); de.classList.remove('is-empty'); }
+      const te = U.$('#r-time'); if (te) { te.textContent = this._hm(v.h, v.m); te.classList.remove('is-empty'); }
+      App.closeModal(); U.haptic();
+      this.updateProgress();
+    };
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    if (v.date < today) {
+      App.ask('지난 날짜예요', `${U.fmtDateShort(v.date)}, 이미 지난 날짜예요. 그래도 이 날짜로 할까요?`, { ok: '이 날짜로' }).then(ok => { if (ok) apply(); });
+      return;
+    }
+    apply();
   },
 
   openDatePicker() {
@@ -847,25 +964,46 @@ ${this._afterHTML()}
   _afterHTML() {
     const am = this.afterMeet || { mode: 'asap', time: '' };
     if (am.mode === 'place' && !this.hasPostMeal) am.mode = 'asap';
-    const modes = [['asap', '끝나는 대로'], ['lobby', '로비에서 만나기']];
-    if (this.hasPostMeal) modes.push(['place', '뒤풀이 장소에서']);
+    const post = !!this.hasPostMeal;
+    const opts = [
+      ['asap', post ? '끝나는 대로 출발' : '바로 집으로', post ? '샤워 끝나면 각자 뒤풀이로' : '샤워 끝나면 각자 출발'],
+      ['lobby', '로비에서 모여서', '같이 출발 (카풀·같이 이동)'],
+      ['place', '뒤풀이 장소로 바로', '각자 가서 식당에서 만나기']
+    ];
     const def = am.time || this._defaultMeetTime(am.mode);
     return `
                 <div class="r" style="margin-bottom:10px;"><span>라운딩 끝나고</span></div>
-                <div class="v2-after-l">라운딩</div>
-                <div class="v2-opts c2" id="r-round-pills">
-                  ${Object.keys(ROUND_LENGTHS).map(k => `<button type="button" class="pill v2-pill2 ${k === this.roundLength ? 'on' : ''}" onclick="Register.setRoundLength('${k}', this)"><b>${ROUND_LENGTHS[k].label}</b><small>${ROUND_LENGTHS[k].desc.replace('라운딩 약 ', '')}</small></button>`).join('')}
-                </div>
                 <div class="v2-after-l">샤워·환복</div>
                 <div class="v2-opts" id="r-shower-pills" style="grid-template-columns:repeat(${SHOWER_OPTS.length},1fr);">
                   ${SHOWER_OPTS.map(t => `<button type="button" class="pill ${t === this.showerMin ? 'on' : ''}" onclick="Register.setShower(${t}, this)">${t ? t + '분' : '안 함'}</button>`).join('')}
                 </div>
-                <div class="v2-after-l">끝나고 어떻게 모여요?</div>
-                <div class="v2-opts" id="r-meet-pills" style="grid-template-columns:repeat(${modes.length},1fr);">
-                  ${modes.map(([k, t]) => `<button type="button" class="pill ${k === am.mode ? 'on' : ''}" onclick="Register.setAfterMode('${k}')">${t}</button>`).join('')}
+                <div class="v2-after-l">끝나고 어떻게 해요?</div>
+                <div class="r-meet-list" id="r-meet-pills">
+                  ${opts.map(([k, t, d]) => `<button type="button" class="${k === am.mode ? 'on' : ''}" onclick="Register.setAfterMode('${k}')"><i></i><span><b>${t}</b><small>${d}</small></span><em>${this._afterOptTime(k)}</em></button>`).join('')}
                 </div>
-                ${am.mode !== 'asap' ? `<label class="v2-after-time"><span>${am.mode === 'lobby' ? '로비에서 만나는 시간' : '뒤풀이 장소 약속 시간'}</span><input type="time" id="r-meet-time" value="${def}" onchange="Register.setMeetTime(this.value)"></label>` : ''}
+                ${am.mode !== 'asap' ? `<label class="v2-after-time"><span>${am.mode === 'lobby' ? '로비에서 만나는 시간' : '식당 약속 시간'}</span><input type="time" id="r-meet-time" value="${def}" onchange="Register.setMeetTime(this.value)"></label>` : ''}
+                ${!post ? `<p class="v2-hint" style="margin:6px 2px 0;">'뒤풀이 장소로 바로'를 고르면 식당 고르기가 열려요</p>` : ''}
                 <div class="v2-after-pv" id="r-after-pv">${this._afterPreview()}</div>`;
+  },
+
+  /** 선택지 오른쪽에 보이는 결과 시각 (고르기 전에 몇 시에 무엇을 하는지 바로 보이게) */
+  _afterOptTime(mode) {
+    if (this.timeH == null) return '';
+    if (mode === 'place' && !this.hasPostMeal) return '식당 고르기';
+    const cur = this.afterMeet || { mode: 'asap', time: '' };
+    const meet = { mode, time: cur.mode === mode && cur.time ? cur.time : (mode === 'asap' ? '' : this._defaultMeetTime(mode)) };
+    const fake = {
+      date: this.date || new Date(), teeOff: this._hm(this.timeH, this.timeM || 0),
+      prepTime: this.prep || 30, travelTime: 60, course: this.course || { name: '' }, startPoint: '집',
+      hasMeal: false, roundLength: this.roundLength, showerMin: this.showerMin,
+      hasPostMeal: !!(this.hasPostMeal && this.postMealRestaurant), postMealRestaurant: this.postMealRestaurant, postMealMin: this.postMealMin,
+      afterMeet: meet
+    };
+    try { State.calculateTimeline(fake); } catch (e) { return ''; }
+    const tl = fake.timeline || {};
+    if (mode === 'lobby') return tl.meetTime ? `${tl.meetTime} 로비` : '';
+    if (mode === 'place') return `${tl.postMealStart || meet.time} 식당`;
+    return tl.leaveCourse ? `${tl.leaveCourse} 출발` : '';
   },
 
   _refreshAfter() {
@@ -908,6 +1046,7 @@ ${this._afterHTML()}
   setRoundLength(k, btn) {
     if (!ROUND_LENGTHS[k]) return;
     this.roundLength = k;
+    U.$$('#r-round-pills .pill').forEach(b => b.classList.toggle('on', b.dataset.k === k));
     this._refreshAfter();
     U.haptic();
   },
@@ -930,6 +1069,13 @@ ${this._afterHTML()}
 
   setAfterMode(k) {
     this.afterMeet = { mode: k, time: k === 'asap' ? '' : this._defaultMeetTime(k) };
+    if (k === 'place' && !this.hasPostMeal) {
+      this.toggleMeal('post');   // 뒤풀이를 켜고 (미리보기도 다시 그림)
+      this._refreshAfter();
+      if (this.course && this.course.lat) this.openRestaurantPicker('post');
+      else U.toast('골프장을 고르면 뒤풀이 식당도 고를 수 있어요');
+      return;
+    }
     this._refreshAfter();
     U.haptic();
   },
@@ -937,7 +1083,7 @@ ${this._afterHTML()}
   setMeetTime(v) {
     if (!/^\d{1,2}:\d{2}$/.test(v || '')) return;
     this.afterMeet = { mode: this.afterMeet.mode, time: v };
-    const pv = U.$('#r-after-pv'); if (pv) pv.innerHTML = this._afterPreview();
+    this._refreshAfter();
   },
 
   setPrepTime(t, btn) {
@@ -1189,31 +1335,32 @@ ${this._afterHTML()}
     return best;
   },
 
-  /** 최근·자주 간 골프장 칩 (기록이 없으면 추천 골프장) */
+  /** 최근 다녀온 곳 3곳 (지난 일정만, 가장 최근에 간 순서) */
   recentCourses() {
-    const map = {};
+    const map = {}, today = new Date(); today.setHours(0, 0, 0, 0);
     (State.schedules || []).forEach(x => {
       if (!x || !x.course || !x.course.lat || kindOf(x) !== this.kind) return;
-      const k = x.course.id || x.course.name;
       const t = new Date(x.date).getTime() || 0;
-      if (!map[k]) map[k] = { course: x.course, n: 0, last: 0 };
-      map[k].n++; map[k].last = Math.max(map[k].last, t);
+      if (!t || t >= today.getTime()) return;            // 앞으로 잡힌 일정은 빼고, 실제로 다녀온 곳만
+      const k = x.course.id || x.course.name;
+      if (!map[k] || map[k].last < t) map[k] = { course: x.course, last: t };
     });
-    return Object.values(map).sort((a, b) => b.n - a.n || b.last - a.last).slice(0, 4).map(v => v.course);
+    return Object.values(map).sort((a, b) => b.last - a.last).slice(0, 3);
   },
 
   quickCoursesHTML() {
-    return `<div class="v2-chips" id="r-course-chips">${this.courseChipsInner()}</div>`;
+    return `<div id="r-course-chips">${this.courseChipsInner()}</div>`;
   },
 
   courseChipsInner() {
     const recent = this.recentCourses();
-    this._recent = recent;
+    this._recent = recent.map(v => v.course);
+    if (!recent.length) return '';
     const cur = this.course ? (this.course.id || this.course.name) : null;
-    if (recent.length) return recent.map((c, i) => `<button type="button" class="v2-chip ${cur && (c.id || c.name) === cur ? 'on' : ''}" onclick="Register.pickRecentCourse(${i})">${U.esc(c.name)}</button>`).join('');
-    if (this.kind !== 'round') return '';   // 스크린·연습장·파3: 다녀온 곳이 생기면 보여 줌
-    return [['남서울 CC', '남서울 CC'], ['아난티남해 CC', '아난티남해'], ['파인크리크 CC', '파인크리크'], ['해슬리 나인브릿지', '해슬리']]
-      .map(([q, l]) => `<button type="button" class="v2-chip ${this.course && this.course.name && this.course.name.indexOf(l.replace(' CC', '')) >= 0 ? 'on' : ''}" onclick="U.$('#r-search').value=${U.jsq(q)}; Register.search(${U.jsq(q)});">${l}</button>`).join('');
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const ago = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); const n = Math.round((today - d) / 864e5); return n <= 1 ? '어제' : n < 60 ? `${n}일 전` : `${Math.round(n / 30)}달 전`; };
+    return `<div class="r-recent-l">최근 다녀온 ${this.kind === 'round' ? '골프장' : '곳'}</div>
+      <div class="r-recent">${recent.map((v, i) => `<button type="button" class="${cur && (v.course.id || v.course.name) === cur ? 'on' : ''}" onclick="Register.pickRecentCourse(${i})"><b>${U.esc(v.course.name)}</b><small>${ago(v.last)}</small></button>`).join('')}</div>`;
   },
 
   renderCourseChips() { const w = U.$('#r-course-chips'); if (w) w.innerHTML = this.courseChipsInner(); },
