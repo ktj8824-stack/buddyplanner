@@ -1258,16 +1258,29 @@ ${this._afterHTML()}
       if (b <= a) b += 1440;
       if (+rg[1] < 24 && +rg[2] < 60) { out.time = { h: +rg[1], m: +rg[2] }; if (b - a >= 30 && b - a <= 360) out.playMin = b - a; }
     }
+    // '오후 8시 ~ 오후 10시' 처럼 '시'로 쓴 시작~끝 (12-02 점검 B22)
+    if (!out.playMin && (mm = t.match(/(오전|오후)?\s*(\d{1,2})\s*시\s*(?:(\d{1,2})\s*분)?\s*[~\-–]\s*(오전|오후)?\s*(\d{1,2})\s*시\s*(?:(\d{1,2})\s*분)?/))) {
+      const h24 = (ap, h) => (ap === '오후' && h < 12 ? h + 12 : ap === '오전' && h === 12 ? 0 : h);
+      const a = h24(mm[1], +mm[2]) * 60 + (+(mm[3] || 0)); let b = h24(mm[4] || mm[1], +mm[5]) * 60 + (+(mm[6] || 0));
+      if (b <= a) b += 1440;
+      if (b - a >= 30 && b - a <= 360) out.playMin = b - a;
+    }
     if (!out.playMin && (mm = t.match(/(?:이용|사용)\s*시간\s*[:：]?\s*(\d{1,2})\s*시간\s*(?:(\d{1,2})\s*분)?/))) out.playMin = (+mm[1]) * 60 + (+(mm[2] || 0));
     if ((mm = t.match(/(\d{1,2})\s*번\s*(?:방|룸|타석)/) || t.match(/(?:방|룸|타석)\s*(?:번호)?\s*[:：]?\s*(\d{1,2})\s*번?/))) out.room = +mm[1];
     if ((mm = t.match(/(\d{1,2})\s*(?:명|인)(?![가-힣])/))) out.people = +mm[1];
     if (out.screen) {
+      // 12-02 점검 B22: '[골프존] 예약 완료 · 매장명: 골프존파크 강남역점' 에서 [골프존](회사 이름)을 먼저 잡아
+      //  아무 골프존 매장이나 검색되던 문제 → 매장명 줄 · '…점' 이름을 먼저 보고, [ ] 는 회사 이름만 있으면 건너뜀
       let nm = null;
-      const br = t.match(/\[([^\]]{2,30})\]/);
-      if (br && !/예약|확정|안내|알림/.test(br[1].replace(/(예약|확정|안내|알림|완료)+$/, ''))) nm = br[1];
-      if (!nm && (mm = t.match(/(?:매장|지점|매장명|장소)\s*[:：]\s*([^\n]{2,30})/))) nm = mm[1];
+      const BRAND_ONLY = /^(골프존|골프존파크|golfzon|카카오\s?vx|카카오\s?골프|카카오\s?vx\s?골프|프렌즈\s?스크린|sg\s?골프|브라보\s?골프)$/i;
+      if ((mm = t.match(/(?:매장명|매장|지점|장소)\s*[:：]\s*([^\n]{2,30})/))) nm = mm[1];
       if (!nm && (mm = t.match(/((?:골프존|카카오\s?VX|카카오골프|프렌즈\s?스크린|SG\s?골프|브라보골프)[^\n,()\[\]]{0,20}?점)/i))) nm = mm[1];
       if (!nm && (mm = t.match(/([가-힣A-Za-z0-9]+(?:\s[가-힣A-Za-z0-9]+)?\s?스크린[^\n,]{0,15}?점)/))) nm = mm[1];
+      if (!nm) {
+        const br = t.match(/\[([^\]]{2,30})\]/);
+        const bn = br ? br[1].replace(/(예약|확정|안내|알림|완료)+$/, '').trim() : '';
+        if (bn && !/예약|확정|안내|알림/.test(bn) && !BRAND_ONLY.test(bn)) nm = br[1];
+      }
       if (nm) out.course = nm.replace(/(예약|확정|안내|알림|완료)+$/g, '').trim() || out.course;
     }
     return out;
