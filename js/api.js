@@ -109,7 +109,12 @@ const TmapAPI = {
     if (words.length > 1) q = words.slice(0, -1).join(' ');
     else if (/.{3,}(점|지점|본점)$/.test(words[0])) q = words[0].replace(/(본점|지점|[가-힣]{1,4}점)$/, '');
     if (!q || q.length < 2) return [];
-    return this.searchPlace(q, isGolfCourse, { ...opts, looser: true });
+    const list = await this.searchPlace(q, isGolfCourse, { ...opts, looser: true });
+    // 뺀 지점 이름의 동네('대부도점' → '대부')가 주소에 있는 가게를 맨 위로
+    const stem = (words.length > 1 ? words[words.length - 1] : words[0].slice(q.length)).replace(/(본점|지점|점)$/, '').replace(/[도시군구동읍면리]$/, '');
+    if (!stem || stem.length < 2 || !Array.isArray(list)) return list;
+    const hit = x => [x.address_name, x.jibun_name, x.address, x.place_name].some(v => String(v || '').includes(stem));
+    return [...list.filter(hit), ...list.filter(x => !hit(x))];
   },
 
   /** 길찾기 8초 제한 — 신호가 약해 오래 걸리면 끊고 어림값으로 넘어감 */
