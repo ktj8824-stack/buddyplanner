@@ -49,8 +49,10 @@ const TmapAPI = {
 
       // 1) 카카오 (초성만 입력한 경우는 카카오가 못 찾아서 바로 TMAP)
       if (!isChosungOnly) {
+        var kakaoEmpty = false;
         const kakao = await PlaceAPI.call({ mode: 'keyword', q: keyword.trim(), golf: !!isGolfCourse });
-        if (kakao) return kakao;
+        if (kakao && kakao.length) return kakao;   // 카카오가 못 찾으면(0건) 티맵으로 한 번 더
+        kakaoEmpty = Array.isArray(kakao);
       }
 
       if (isGolfCourse && !isChosungOnly && !searchQuery.includes('골프') && !searchQuery.toLowerCase().includes('cc')) {
@@ -64,7 +66,7 @@ const TmapAPI = {
         method: 'GET'
       });
 
-      if (response.status === 204) return [];   // 티맵은 결과가 없으면 내용 없이 204로 답함 → '결과 없음'
+      if (response.status === 204) return this._looser(keyword, isGolfCourse, opts);   // 티맵은 결과가 없으면 내용 없이 204로 답함
       if (!response.ok) {
         console.warn('[TmapAPI] 검색 실패', response.status, await response.text().catch(() => ''));
         throw new Error('티맵 API 요청 실패');
@@ -72,9 +74,9 @@ const TmapAPI = {
 
       const data = await response.json();
       
-      // 검색 결과가 없는 경우 처리
+      // 검색 결과가 없으면 지점 이름을 빼고 한 번 더 ('○○국수 대부도점' → '○○국수')
       if (!data.searchPoiInfo || !data.searchPoiInfo.pois || !data.searchPoiInfo.pois.poi) {
-        return [];
+        return this._looser(keyword, isGolfCourse, opts);
       }
       
       // 기존 카카오 API 응답 포맷(place_name, address_name, y, x)과 호환되도록 매핑
@@ -92,10 +94,22 @@ const TmapAPI = {
       });
     } catch (error) {
       console.error('티맵 검색 오류:', error);
+      if (typeof kakaoEmpty !== 'undefined' && kakaoEmpty) return this._looser(keyword, isGolfCourse, opts);   // 카카오는 정상(0건)이었으면 '결과 없음'으로
       TmapAPI.lastSearchError = navigator.onLine === false ? 'offline' : 'fail';
       if (!opts.quiet) U.toast(TmapAPI.searchFailText());
       return [];
     }
+  },
+
+  /** 두 검색 모두 0건일 때: 마지막 낱말(지점명 '대부도점' 등)을 빼고 한 번만 더 찾기 */
+  async _looser(keyword, isGolfCourse, opts) {
+    if (opts.looser) return [];
+    const words = String(keyword).trim().split(/\s+/);
+    let q = '';
+    if (words.length > 1) q = words.slice(0, -1).join(' ');
+    else if (/.{3,}(점|지점|본점)$/.test(words[0])) q = words[0].replace(/(본점|지점|[가-힣]{1,4}점)$/, '');
+    if (!q || q.length < 2) return [];
+    return this.searchPlace(q, isGolfCourse, { ...opts, looser: true });
   },
 
   /** 길찾기 8초 제한 — 신호가 약해 오래 걸리면 끊고 어림값으로 넘어감 */
