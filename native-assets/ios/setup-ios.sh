@@ -7,8 +7,8 @@
 # 여러 번 실행해도 안전합니다 (두 번째부터는 갱신만 함).
 # =====================================================================
 set -e
-APP_DIR="$HOME/Documents/buddyplanner-app"
-CONFIG="$HOME/Documents/buddyplanner-config.js"
+APP_DIR="${APP_DIR:-$HOME/Documents/buddyplanner-app}"   # GitHub 빌드(CI)에서는 저장소 폴더
+CONFIG="${CONFIG:-$HOME/Documents/buddyplanner-config.js}"
 BUNDLE_ID="com.myB11"   # 앱스토어에 출시된 버디플래너와 같은 번호 (2026-11-15 변경, 예전: com.buddyplanner.ktj8824)
 TEAM_ID="WKR837G6CH"
 ADMOB_IOS_APP_ID="ca-app-pub-6195996093323539~9216384071"   # 애드몹 버디플래너 iOS 앱 (2026-11-15 등록)
@@ -16,7 +16,9 @@ ADMOB_IOS_APP_ID="ca-app-pub-6195996093323539~9216384071"   # 애드몹 버디�
 step() { echo; echo "▶ $1"; }
 
 step "1/7 최신 코드 받기"
-if [ -d "$APP_DIR/.git" ]; then
+if [ -n "$CI" ]; then
+  echo "   GitHub 빌드: 받은 코드 그대로 사용"
+elif [ -d "$APP_DIR/.git" ]; then
   # 지난번 빌드로 바뀐 파일(www/ 등)은 되돌린 뒤 받기 (빌드하면 다시 만들어짐. js/config.js·ios/는 그대로)
   rm -f "$APP_DIR/.git/index.lock"
   git -C "$APP_DIR" checkout -- .
@@ -30,7 +32,11 @@ step "2/7 설정 파일(js/config.js) 넣기"
 if [ ! -f "$CONFIG" ]; then echo "❌ $CONFIG 파일이 없어요. Claude에게 다시 만들어 달라고 하세요."; exit 1; fi
 cp "$CONFIG" js/config.js
 # 테스트 빌드는 반드시 테스트 광고 (실제 광고를 누르면 애드몹 정책 위반). 스토어 출시 빌드 때만 false로
-sed -i '' "s/ADS_TEST_MODE: *false/ADS_TEST_MODE: true/" js/config.js
+if [ -n "$STORE_BUILD" ]; then
+  sed -i '' "s/ADS_TEST_MODE: *true/ADS_TEST_MODE: false/" js/config.js   # 앱스토어 올리는 빌드: 실제 광고
+else
+  sed -i '' "s/ADS_TEST_MODE: *false/ADS_TEST_MODE: true/" js/config.js
+fi
 
 step "3/7 패키지 설치 (처음엔 몇 분 걸려요)"
 npm install --no-audit --no-fund
@@ -80,6 +86,7 @@ $PB_ -c "Add :NSCameraUsageDescription string 스코어카드를 바로 찍어 �
 $PB_ -c "Delete :ITSAppUsesNonExemptEncryption" "$PL" 2>/dev/null || true
 $PB_ -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PL"
 
+if [ -n "$CI" ]; then echo; echo "✅ 준비 끝 (GitHub 빌드)"; exit 0; fi
 step "7/7 엑스코드 열기"
 open ios/App/App.xcodeproj
 echo
