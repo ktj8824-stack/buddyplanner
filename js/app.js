@@ -423,15 +423,10 @@ const App = {
     }
   },
 
-  /** 새 일정을 만든 뒤 전면 광고: 첫 일정은 빼고, 하루 한 번까지만 (일정을 고칠 때는 부르지 않음) */
+  /** 새 일정을 만들 때마다 전면 광고 (12/04 대표 결정: 첫 일정·하루 한 번 제한 없앰, 일정을 고칠 때는 안 나옴)
+   *  알람 켜기 안내가 먼저 뜨므로 잠깐 뒤에 보여 줌 */
   maybeInterstitialAfterCreate() {
-    try {
-      if ((State.schedules || []).length <= 1) return;          // 첫 일정
-      const today = new Date().toDateString();
-      if (localStorage.getItem('bp_ad_inter_day') === today) return;  // 오늘 이미 봄
-      localStorage.setItem('bp_ad_inter_day', today);
-    } catch (e) { return; }
-    this.showInterstitialAd();
+    setTimeout(() => this.showInterstitialAd(), 900);
   },
 
   async showInterstitialAd() {

@@ -2019,6 +2019,7 @@ ${this._afterHTML()}
         this.repeatDays = [];
         App.viewTimeline(firstIdx);
         Timeline.alarmOn({ quiet: true });
+        App.maybeInterstitialAfterCreate();   // 반복 일정을 만들 때도 전면 광고 (12/04)
         return;
       }
       State.addSchedule(schedData);
