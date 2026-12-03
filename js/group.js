@@ -648,7 +648,7 @@ const Group = {
     App.openAddressSearch('🍲 아침 식당 검색', (p) => {
       this.form.meal = { name: p.name || p.place_name, lat: parseFloat(p.lat), lng: parseFloat(p.lng) };
       this.render();
-    });
+    }, { near: this.form && this.form.course && this.form.course.lat ? { lat: this.form.course.lat, lng: this.form.course.lng, label: '골프장' } : null });
   },
   clearTeamMeal() { this._readTeamForm(); this.form.meal = null; this.form.mealTime = ''; this.render(); },
   async saveTeamForm() {
@@ -720,7 +720,7 @@ const Group = {
       const r = { name: p.name || p.place_name, lat: parseFloat(p.lat), lng: parseFloat(p.lng) };
       if (t === 'before') this.form.mealBefore = r; else this.form.mealAfter = r;
       this.render();
-    });
+    }, { near: this.form && this.form.course && this.form.course.lat ? { lat: this.form.course.lat, lng: this.form.course.lng, label: '골프장' } : null });
   },
   clearMeal(t) { this._readForm(); if (t === 'before') this.form.mealBefore = null; else this.form.mealAfter = null; this.render(); },
   _names(s) { return String(s || '').split(/[\n,，、]+/).map(x => x.trim()).filter(Boolean).slice(0, 39); },

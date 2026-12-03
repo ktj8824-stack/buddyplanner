@@ -802,7 +802,8 @@ const App = {
     });
   },
 
-  openAddressSearch(title, onSelectCallback) {
+  /** opts.near {lat,lng,label}: 그 근처(20km) 식당을 먼저 찾아 맨 위에 — 같은 이름 가게가 전국에 많아도 골프장 근처 지점이 나오게 */
+  openAddressSearch(title, onSelectCallback, opts = {}) {
     this.closeModal();
     const bg = U.el('div','modal-bg');
     bg.id = 'app-modal';
@@ -816,7 +817,17 @@ const App = {
       const resContainer = U.$('#addr-search-results');
       resContainer.innerHTML = '<div style="padding:var(--sp-4);text-align:center;color:var(--text-light)">검색 중...</div>';
       
-      const places = await TmapAPI.searchPlace(keyword, false, { quiet: true });
+      const near = opts.near && opts.near.lat && opts.near.lng ? opts.near : null;
+      const [nearby, all] = await Promise.all([
+        near ? PlaceAPI.call({ mode: 'nearby', lat: Number(near.lat), lng: Number(near.lng), radius_km: 20, q: keyword }).catch(() => null) : Promise.resolve(null),
+        TmapAPI.searchPlace(keyword, false, { quiet: true })
+      ]);
+      const seen = new Set(), places = [];
+      (nearby || []).forEach(p => { p._near = true; });
+      [...(nearby || []), ...(all || [])].forEach(p => {
+        const k = (p.id ? 'i' + p.id : '') || (String(p.name || p.place_name) + '|' + String(p.address || p.address_name || ''));
+        if (seen.has(k)) return; seen.add(k); places.push(p);
+      });
       if (!places || places.length === 0) {
         resContainer.innerHTML = `<div style="padding:var(--sp-4);text-align:center;color:var(--text-light)">${TmapAPI.searchFailText() || '검색 결과가 없습니다.'}</div>`;
         return;
@@ -827,7 +838,7 @@ const App = {
       
       resContainer.innerHTML = places.map((p, i) => `
         <div class="list-item" style="cursor:pointer" onclick="window._selectAddress(${i})">
-          <div class="item-title">${U.esc(p.name || p.place_name)}</div>
+          <div class="item-title">${U.esc(p.name || p.place_name)}${p._near && p.distance ? ` <span style="font-size:12px;font-weight:700;color:var(--accent,#16a34a);">${U.esc(near.label || '골프장')}에서 ${p.distance}km</span>` : ''}</div>
           ${(p.address || p.address_name) ? `<div class="item-sub">${p.jibun_name ? '<span class="addr-k">도로명</span>' : ''}${U.esc(p.address || p.address_name)}</div>` : ''}
           ${p.jibun_name ? `<div class="item-sub"><span class="addr-k">지번</span>${U.esc(String(p.jibun_name).replace(/^\S+\s+\S+[시군구]\s+/, ''))}</div>` : ''}
         </div>

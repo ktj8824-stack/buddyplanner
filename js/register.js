@@ -1637,7 +1637,7 @@ ${this._afterHTML()}
       App.closeModal(); 
       U.toast(`${isPost?'🍻':'🍽️'} ${restObj.name} 선택 완료`); 
       U.haptic();
-    });
+    }, { near: this.course && this.course.lat ? { lat: this.course.lat, lng: this.course.lng, label: '골프장' } : null });
   },
 
   selectRestaurant(idx, idStr) {
