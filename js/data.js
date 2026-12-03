@@ -146,8 +146,10 @@ const ROUND_LENGTHS = {
 const SHOWER_OPTS = [0, 20, 30, 40, 50, 60];
 const SHOWER_DEFAULT = 30;
 /* ── 뒤풀이 머무는 시간(분): 해장국처럼 짧게 들르면 40분·1시간, 기본은 예전처럼 2시간 ── */
-const POST_MEAL_OPTS = [40, 60, 120];
-const POST_MEAL_DEFAULT = 120;
+const POST_MEAL_OPTS = [60, 90, 120, 150];   // 뒤풀이 머무는 시간 (12/04: 1시간·1시간 반·2시간·2시간 반)
+const POST_MEAL_DEFAULT = 60;
+const PRE_MEAL_OPTS = [20, 30, 40];             // 라운딩 전 식사 시간 (12/04)
+const PRE_MEAL_DEFAULT = 30;
 const postMealMinOf = (s) => POST_MEAL_OPTS.includes(Number(s && s.postMealMin)) ? Number(s.postMealMin) : POST_MEAL_DEFAULT;
 
 /* ── 일정 종류: 라운딩 · 스크린 · 연습장 · 파3 (11/30)
@@ -273,8 +275,12 @@ const State = {
 
     if (s.hasMeal && s.mealRestaurant) {
       const restToGolf = s.mealRestaurant.distMin || 15;
-      const restDepart = arrival - restToGolf;
-      const mealStart = restDepart - (s.mealDuration || 30);
+      // 12/04: 식당에서 만나는 시각(mealMeetTime)을 정했으면 그 시각에 식당 도착 → 식사 → 바로 골프장
+      const mm = /^\d{1,2}:\d{2}$/.test(String(s.mealMeetTime || '')) ? String(s.mealMeetTime).split(':').map(Number) : null;
+      let mealStart, restDepart;
+      if (mm) { mealStart = mm[0] * 60 + mm[1]; if (mealStart > teeTotal) mealStart -= 1440; restDepart = mealStart + (s.mealDuration || 30); }
+      else { restDepart = arrival - restToGolf; mealStart = restDepart - (s.mealDuration || 30); }
+      const courseArrive = restDepart + restToGolf;
       
       if (s.hasMeetingPoint && s.meetingPointObj) {
         const meetToRest = s.travelToRestaurant || 30;
@@ -298,7 +304,8 @@ const State = {
           mealDuration: s.mealDuration || 30,
           restDepart: this.mToTime(restDepart),
           restTravelDur: restToGolf,
-          arrival: this.mToTime(arrival),
+          arrival: this.mToTime(courseArrive),
+          mealMeetTime: mm ? this.mToTime(mealStart) : null,
           teeOff: s.teeOff,
           mannerTime: mannerTime,
           hasMeal: true,
@@ -319,7 +326,8 @@ const State = {
           mealDuration: s.mealDuration || 30,
           restDepart: this.mToTime(restDepart),
           restTravelDur: restToGolf,
-          arrival: this.mToTime(arrival),
+          arrival: this.mToTime(courseArrive),
+          mealMeetTime: mm ? this.mToTime(mealStart) : null,
           teeOff: s.teeOff,
           mannerTime: mannerTime,
           hasMeal: true,
@@ -439,7 +447,7 @@ const State = {
   },
 
   /** 타임라인 계산 방식 번호. 계산 방식이 바뀌면 올림 → 예전 방식으로 저장된 타임라인은 불러올 때 다시 계산 */
-  TL_VER: 2,
+  TL_VER: 3,
 
   /** 타임라인 시각(HH:MM)을 실제 날짜·시각으로. 티오프 전 단계가 티오프보다 늦은 시각이면 자정을 넘긴 것 → 전날 */
   tlAt(s, timeStr) {

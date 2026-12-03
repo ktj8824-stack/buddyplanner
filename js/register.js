@@ -10,7 +10,8 @@ const Register = {
   prep: 30,
   invited: [],
   hasMeal: false,
-  mealDuration: 50,
+  mealDuration: PRE_MEAL_DEFAULT,
+  mealMeetTime: '',
   mealRestaurant: null,
   hasPostMeal: false,
   postMealRestaurant: null,
@@ -48,7 +49,8 @@ const Register = {
     this.prep = (() => { try { const v = parseInt(localStorage.getItem('bp_last_prep'), 10); return v > 0 && v <= 180 ? v : 30; } catch (e) { return 30; } })();
     this.invited = [];
     this.hasMeal = false;
-    this.mealDuration = 50;
+    this.mealDuration = PRE_MEAL_DEFAULT;
+    this.mealMeetTime = '';
     this.mealRestaurant = null;
     this.hasPostMeal = false;
     this.postMealRestaurant = null;
@@ -216,6 +218,7 @@ const Register = {
     this.invited = [...s.companions];
     this.hasMeal = s.hasMeal;
     this.mealDuration = s.mealDuration;
+    this.mealMeetTime = s.mealMeetTime || '';
     this.mealRestaurant = s.mealRestaurant;
     this.hasPostMeal = s.hasPostMeal || false;
     this.postMealRestaurant = s.postMealRestaurant || null;
@@ -400,19 +403,27 @@ ${R ? '' : this._playHTML()}
               ${R ? `<div class="v2-opt-row">
                 <div class="r"><span id="r-meal-label">${this._mealLabel()}</span>${sw('meal-toggle', this.hasMeal, "Register.toggleMeal('pre')", '라운딩 전 식사')}</div>
                 <div class="v2-opt-sub meal-body ${this.hasMeal ? 'show' : ''}" id="meal-body">
-                  <div class="v2-opts c4" id="meal-pills" style="grid-template-columns:repeat(4,1fr); margin-bottom:8px;">
-                    ${[30, 40, 50, 60, 70, 80, 90].map(t => `<button class="pill ${t === this.mealDuration ? 'on' : ''}" data-t="${t}" onclick="Register.setMealTime(${t},this)">${t}분</button>`).join('')}
+                  <div class="r-meal-row">
+                    <button class="v2-field" onclick="Register.openRestaurantPicker('pre')"><span>식당</span><b class="${!this.mealRestaurant ? 'is-empty' : ''}" id="r-restaurant">${this.mealRestaurant ? U.esc(this.mealRestaurant.name) : '골프장 주변 맛집 고르기'}</b></button>
+                    <label class="v2-field r-meet-at"><span>만나는 시간</span><b class="${this.mealMeetTime ? '' : 'is-empty'}" id="r-meal-meet-t">${this._meetTxt(this.mealMeetTime)}</b><input type="time" id="r-meal-meet" value="${U.esc(this.mealMeetTime || '')}" onchange="Register.setMealMeet(this.value)" aria-label="식당에서 만나는 시간"></label>
                   </div>
-                  <button class="v2-field" style="width:100%;" onclick="Register.openRestaurantPicker('pre')"><span>식당</span><b class="${!this.mealRestaurant ? 'is-empty' : ''}" id="r-restaurant">${this.mealRestaurant ? U.esc(this.mealRestaurant.name) : '골프장 주변 맛집 고르기'}</b></button>
+                  <div class="v2-after-l">식사 시간</div>
+                  <div class="v2-opts" id="meal-pills" style="grid-template-columns:repeat(${PRE_MEAL_OPTS.length},1fr);">
+                    ${PRE_MEAL_OPTS.map(t => `<button class="pill ${t === this.mealDuration ? 'on' : ''}" data-t="${t}" onclick="Register.setMealTime(${t},this)">${t}분</button>`).join('')}
+                  </div>
+                  <p class="v2-hint" id="r-meal-hint" style="margin-top:8px;">${this._mealHint()}</p>
                 </div>
               </div>` : ''}
               <div class="v2-opt-row">
                 <div class="r"><span>${R ? '라운딩 후 식사 (뒤풀이)' : '끝나고 뒤풀이'}</span>${sw('postmeal-toggle', this.hasPostMeal, "Register.toggleMeal('post')", '뒤풀이')}</div>
                 <div class="v2-opt-sub meal-body ${this.hasPostMeal ? 'show' : ''}" id="postmeal-body">
-                  <button class="v2-field" style="width:100%;" onclick="Register.openRestaurantPicker('post')"><span>뒤풀이 식당</span><b class="${!this.postMealRestaurant ? 'is-empty' : ''}" id="r-post-restaurant">${this.postMealRestaurant ? U.esc(this.postMealRestaurant.name) : '식당 고르기 (반경 10km)'}</b></button>
+                  <div class="r-meal-row">
+                    <button class="v2-field" onclick="Register.openRestaurantPicker('post')"><span>뒤풀이 식당</span><b class="${!this.postMealRestaurant ? 'is-empty' : ''}" id="r-post-restaurant">${this.postMealRestaurant ? U.esc(this.postMealRestaurant.name) : '식당 고르기 (반경 10km)'}</b></button>
+                    <label class="v2-field r-meet-at"><span>만나는 시간</span><b class="${this.afterMeet && this.afterMeet.mode === 'place' && this.afterMeet.time ? '' : 'is-empty'}" id="r-post-meet-t">${this._meetTxt(this.afterMeet && this.afterMeet.mode === 'place' ? this.afterMeet.time : '')}</b><input type="time" id="r-post-meet" value="${U.esc(this.afterMeet && this.afterMeet.mode === 'place' ? (this.afterMeet.time || '') : '')}" onchange="Register.setPostMeet(this.value)" aria-label="뒤풀이 식당에서 만나는 시간"></label>
+                  </div>
                   <div class="v2-after-l">머무는 시간</div>
                   <div class="v2-opts" id="r-postmeal-pills" style="grid-template-columns:repeat(${POST_MEAL_OPTS.length},1fr);">
-                    ${POST_MEAL_OPTS.map(t => `<button type="button" class="pill ${t === this.postMealMin ? 'on' : ''}" data-t="${t}" onclick="Register.setPostMealMin(${t})">${t % 60 ? t + '분' : (t / 60) + '시간'}</button>`).join('')}
+                    ${POST_MEAL_OPTS.map(t => `<button type="button" class="pill ${t === this.postMealMin ? 'on' : ''}" data-t="${t}" onclick="Register.setPostMealMin(${t})">${t < 60 ? t + '분' : t % 60 ? Math.floor(t / 60) + '시간 반' : (t / 60) + '시간'}</button>`).join('')}
                   </div>
                 </div>
               </div>
@@ -559,6 +570,7 @@ ${this._afterHTML()}
     const pv = U.$('#r-preview');
     if (!pv) return;
     { const h = U.$('#r-rep-hint'); if (h) h.textContent = this._repeatHint(); }
+    { const h = U.$('#r-meal-hint'); if (h) h.textContent = this._mealHint(); }
     if (!(okCourse && okTime && okStart)) { pv.textContent = this._previewEmpty(); return; }
     const meal = this.hasMeal && this.mealRestaurant && this.mealRestaurant.lat;
     const manner = this.kind !== 'round' ? SCHED_KINDS[this.kind].early : meal ? 30 : 40;
@@ -570,7 +582,9 @@ ${this._afterHTML()}
     if (meal) travel = lead + this.estimateDriveMin(from.lng, from.lat, this.mealRestaurant.lng, this.mealRestaurant.lat) + this.mealDuration + (this.mealRestaurant.distMin || 15);
     else travel = lead + this.estimateDriveMin(from.lng, from.lat, this.course.lng, this.course.lat);
     const tee = this.timeH * 60 + this.timeM;
-    const dep = tee - manner - travel, prep = dep - this.prep;
+    let dep = tee - manner - travel;
+    if (meal && /^\d\d:\d\d$/.test(this.mealMeetTime || '')) { const [a, b] = this.mealMeetTime.split(':').map(Number); dep = a * 60 + b - lead - this.estimateDriveMin(from.lng, from.lat, this.mealRestaurant.lng, this.mealRestaurant.lat); }
+    const prep = dep - this.prep;
     const f = (x) => { x = ((x % 1440) + 1440) % 1440; return this._hm(Math.floor(x / 60), x % 60); };
     pv.innerHTML = `미리 계산한 일정(어림) <b>준비 ${f(prep)} → 출발 ${f(dep)} → ${(SCHED_KINDS[this.kind] || SCHED_KINDS.round).start} ${f(tee)}</b>`;
   },
@@ -1007,6 +1021,7 @@ ${this._afterHTML()}
   },
 
   _refreshAfter() {
+    { const i = U.$('#r-post-meet'), am = this.afterMeet || {}; if (i) { const v = am.mode === 'place' ? (am.time || this._defaultMeetTime('place')) : ''; i.value = v; this._setMeetTxt('#r-post-meet-t', v); } }
     const el = U.$('#r-after'); if (el) el.innerHTML = this._afterHTML();
   },
 
@@ -1166,7 +1181,7 @@ ${this._afterHTML()}
     this.startPoint = ['집', '회사'].includes(l.startPoint) ? l.startPoint : '직접 입력';
     if (this.startPoint === '직접 입력') this.customStartObj = { name: l.startAddress, lat: l.startLat, lng: l.startLng };
     this.hasMeetingPoint = !!l.hasMeetingPoint; this.meetingPointObj = l.meetingPointObj || null;
-    this.hasMeal = !!l.hasMeal; this.mealDuration = l.mealDuration || 50; this.mealRestaurant = l.mealRestaurant || null;
+    this.hasMeal = !!l.hasMeal; this.mealDuration = l.mealDuration || PRE_MEAL_DEFAULT; this.mealMeetTime = l.mealMeetTime || ''; this.mealRestaurant = l.mealRestaurant || null;
     this.hasPostMeal = !!l.hasPostMeal; this.postMealRestaurant = l.postMealRestaurant || null; this.postMealMin = postMealMinOf(l);
     this.roundLength = ROUND_LENGTHS[l.roundLength] ? l.roundLength : '18';
     this.afterMeet = { mode: 'asap', time: '' };
@@ -1452,6 +1467,31 @@ ${this._afterHTML()}
     }
     this.updateProgress();
     U.haptic();
+  },
+
+  /** 라운딩 전 식사: 식당에서 만나는 시각 (비우면 티오프에 맞춰 자동) */
+  setMealMeet(v) {
+    this.mealMeetTime = /^\d\d:\d\d$/.test(v || '') ? v : '';
+    this._setMeetTxt('#r-meal-meet-t', this.mealMeetTime);
+    this.updateProgress(); U.haptic();
+  },
+  /** 뒤풀이: 식당에서 만나는 시각 = '끝나고 어떻게 해요'의 '뒤풀이 장소로 바로' + 그 시각 */
+  setPostMeet(v) {
+    const ok = /^\d\d:\d\d$/.test(v || '');
+    this.afterMeet = ok ? { mode: 'place', time: v } : { mode: 'asap', time: '' };
+    this._setMeetTxt('#r-post-meet-t', ok ? v : '');
+    this._refreshAfter(); this.updateProgress(); U.haptic();
+  },
+  _meetTxt(v) { if (!/^\d\d:\d\d$/.test(v || '')) return '자동'; const [h, m] = v.split(':').map(Number); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(m).padStart(2, '0')}`; },
+  _setMeetTxt(sel, v) { const b = U.$(sel); if (b) { b.textContent = this._meetTxt(v); b.classList.toggle('is-empty', !/^\d\d:\d\d$/.test(v || '')); } },
+  _mealHint() {
+    if (!this.mealRestaurant) return '식당을 고르고, 만나는 시간을 넣으면 그 시각에 맞춰 일어날 시간을 계산해요';
+    if (!this.mealMeetTime) return '만나는 시간을 비워 두면 티오프에 맞춰 자동으로 잡아요';
+    if (this.timeH == null) return `${this.mealMeetTime}에 식당에서 만나요`;
+    const [a, b] = this.mealMeetTime.split(':').map(Number);
+    const end = a * 60 + b + this.mealDuration, go = end + (this.mealRestaurant.distMin || this.estimateDriveMin(this.mealRestaurant.lng, this.mealRestaurant.lat, (this.course || {}).lng, (this.course || {}).lat) || 15);
+    const tee = this.timeH * 60 + this.timeM, f = x => this._hm(Math.floor(((x % 1440) + 1440) % 1440 / 60), ((x % 60) + 60) % 60);
+    return go > tee - 10 ? `⚠️ ${f(end)}에 식사 끝 → 골프장 ${f(go)} 도착이라 티오프에 빠듯해요` : `${this.mealMeetTime} 식당 → ${f(end)} 식사 끝 → 골프장 ${f(go)} 도착 (티오프 ${f(tee)})`;
   },
 
   setMealTime(t, btn) { this.mealDuration=t; U.$$('#meal-pills .pill').forEach(b=>b.classList.remove('on')); btn.classList.add('on'); this.updateProgress(); U.haptic(); },
@@ -1828,7 +1868,8 @@ ${this._afterHTML()}
         }
         if (!restTravelDur) restTravelDur = R.distMin || 15;
         this.mealRestaurant.distMin = restTravelDur;
-        const restArrivalTime = new Date(arrivalTime.getTime() - restTravelDur * 60000 - this.mealDuration * 60000);
+        let restArrivalTime = new Date(arrivalTime.getTime() - restTravelDur * 60000 - this.mealDuration * 60000);
+        if (/^\d\d:\d\d$/.test(this.mealMeetTime || '')) { const [a, b] = this.mealMeetTime.split(':').map(Number); const t = new Date(d); t.setHours(a, b, 0, 0); if (t > d) t.setDate(t.getDate() - 1); restArrivalTime = t; }
 
         if (this.hasMeetingPoint && this.meetingPointObj) {
           // 집결지 -> 식당
@@ -1895,6 +1936,7 @@ ${this._afterHTML()}
       travelTime,
       hasMeal: this.hasMeal,
       mealDuration: this.mealDuration,
+      mealMeetTime: this.hasMeal && this.mealRestaurant ? (this.mealMeetTime || '') : '',
       mealRestaurant: this.mealRestaurant,
       hasPostMeal: this.hasPostMeal,
       postMealRestaurant: this.postMealRestaurant,
