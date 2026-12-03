@@ -1482,8 +1482,9 @@ ${this._afterHTML()}
     this._setMeetTxt('#r-post-meet-t', ok ? v : '');
     this._refreshAfter(); this.updateProgress(); U.haptic();
   },
-  _meetTxt(v) { if (!/^\d\d:\d\d$/.test(v || '')) return '자동'; const [h, m] = v.split(':').map(Number); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(m).padStart(2, '0')}`; },
-  _setMeetTxt(sel, v) { const b = U.$(sel); if (b) { b.textContent = this._meetTxt(v); b.classList.toggle('is-empty', !/^\d\d:\d\d$/.test(v || '')); } },
+  /** 만나는 시간 글자: '오전'은 작게 붙여 좁은 칸에서도 안 잘리게 (12/04) */
+  _meetTxt(v) { if (!/^\d\d:\d\d$/.test(v || '')) return '자동'; const [h, m] = v.split(':').map(Number); return `<small>${h < 12 ? '오전' : '오후'}</small>${h % 12 || 12}:${String(m).padStart(2, '0')}`; },
+  _setMeetTxt(sel, v) { const b = U.$(sel); if (b) { b.innerHTML = this._meetTxt(v); b.classList.toggle('is-empty', !/^\d\d:\d\d$/.test(v || '')); } },
   _mealHint() {
     if (!this.mealRestaurant) return '식당을 고르고, 만나는 시간을 넣으면 그 시각에 맞춰 일어날 시간을 계산해요';
     if (!this.mealMeetTime) return '만나는 시간을 비워 두면 티오프에 맞춰 자동으로 잡아요';

@@ -992,5 +992,7 @@ body.has-admob.ad-visible .v2-cm-fab { bottom: calc(var(--admob-h, 123px) + var(
 .r-meal-row .v2-field { width: 100%; min-width: 0; }
 .r-meal-row .v2-field b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 .r-meet-at { position: relative; cursor: pointer; }
-.r-meal-row .r-meet-at b { font-size: 0.97rem; text-overflow: clip; }
+.r-meal-row .r-meet-at { padding-left: 12px; padding-right: 8px; }
+.r-meal-row .r-meet-at b { font-size: 1.03rem; text-overflow: clip; }
+.r-meal-row .r-meet-at b small { font-size: 0.72rem; font-weight: 700; color: var(--v2-sub); margin-right: 3px; }
 .r-meet-at input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; margin: 0; padding: 0; cursor: pointer; -webkit-appearance: none; appearance: none; font-size: 16px; }
