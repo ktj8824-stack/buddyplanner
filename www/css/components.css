@@ -142,7 +142,8 @@
 .top-header {
   position: fixed; top: 0; left: 50%; transform: translateX(-50%);
   width: 100%; max-width: var(--app-w);
-  height: 56px;
+  height: var(--header-h);
+  padding-top: env(safe-area-inset-top, 0px) !important;   /* 아이폰 시계 줄 아래로 */
   background: rgba(4, 19, 47, 0.96); /* Golfzon G-Lounge Premium Navy */
   backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
   display: flex; align-items: center; justify-content: space-between;
@@ -253,6 +254,10 @@
   transition: opacity var(--dur-normal) var(--ease-out);
 }
 .modal-bg.open { opacity:1; pointer-events:all; }
+/* 아이폰 키보드가 올라온 동안: 보이는 영역 안에 창을 맞춤 (App._fitKeyboard) */
+.modal-bg.kb { padding: 8px 12px; align-items: flex-start; }
+.modal-bg.kb .modal-panel { max-height: 100% !important; }
+.modal-bg.kb .addr-panel { height: 100% !important; }
 .modal-panel {
   width:100%; max-width:360px;
   max-height:80vh; overflow-y:auto;
@@ -279,7 +284,7 @@
 .modal-item.selected { background:var(--accent-dim); border-color:var(--border-accent); }
 .modal-item-icon { width:32px;height:32px;border-radius:var(--r-sm);display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0; background:rgba(255,255,255,0.04); }
 .modal-item-text { flex:1; font-size:var(--fs-sm); font-weight:var(--fw-medium); }
-.modal-item-sub { font-size:10px; color:var(--text-500); margin-top:1px; }
+.modal-item-sub { font-size:12px; color:var(--text-500); margin-top:1px; }
 .modal-item-check {
   width:18px;height:18px;border-radius:50%;
   border:2px solid var(--border-default);
@@ -293,13 +298,13 @@
 .toast {
   position:fixed; top:calc(var(--header-h) + var(--sp-4));
   left:50%; transform:translateX(-50%) translateY(-80px);
-  max-width:calc(var(--app-w) - var(--sp-10));
+  width:max-content; max-width:calc(var(--app-w) - var(--sp-10));
   padding:var(--sp-3) var(--sp-6);
   background: rgba(30, 30, 30, 0.95); color: #ffffff;
   border-radius: var(--r-full); font-size: 15px; font-weight: var(--fw-bold);
   z-index:var(--z-toast); opacity:0;
   transition: all var(--dur-slow) var(--ease-spring);
-  box-shadow:var(--shadow-lg); white-space:nowrap;
+  box-shadow:var(--shadow-lg); white-space:normal; text-align:center; word-break:keep-all;
 }
 .toast.show { transform:translateX(-50%) translateY(0); opacity:1; }
 
@@ -417,9 +422,13 @@
 
 /* ── 전체 메뉴 시트 ── */
 .menu-sheet { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 8px; }
-.menu-sheet-item { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 8px; border-radius: 14px; background: none; border: none; text-align: left; color: var(--text-400); }
+.menu-sheet-item { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px 8px; border-radius: 14px; background: none; border: none; text-align: left; color: var(--text-400); }
 .menu-sheet-item:active { background: var(--bg-input); }
-.menu-sheet-icon { width: 44px; height: 44px; border-radius: 12px; background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-size: 22px; flex: none; }
+.menu-sheet-icon { width: 46px; height: 46px; border-radius: 14px; background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-size: 24px; flex: none; }
+.menu-sheet-icon img { width: 34px; height: 34px; object-fit: contain; pointer-events: none; }
 .menu-sheet-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
-.menu-sheet-text b { font-size: 16px; color: var(--text-100); }
+.menu-sheet-text b { font-size: 16px; font-weight: 800; color: var(--text-100); letter-spacing: -0.3px; }
 .menu-sheet-text small { font-size: 13px; color: var(--text-500); }
+
+/* 장소 검색: 도로명·지번 두 줄 */
+.addr-k { display:inline-block; font-style:normal; font-size:11px; font-weight:700; color:#8B919C; margin-right:6px; }

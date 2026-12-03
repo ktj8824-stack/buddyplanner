@@ -1,4 +1,4 @@
-const CACHE_NAME = 'buddyplanner-v167-cache';
+const CACHE_NAME = 'buddyplanner-v291-cache';
 const ASSETS = [
   './',
   './index.html',
@@ -19,6 +19,7 @@ const ASSETS = [
   './css/restaurant.css',
   './css/splash.css',
   './css/login.css',
+  './css/v2.css',
   './css/profile.css',
   './css/upgrade.css',
   './css/record.css',
@@ -31,13 +32,17 @@ const ASSETS = [
   './js/data.js',
   './js/api.js',
   './js/billing.js',
+  './js/points.js',
   './js/utils.js',
+  './js/ios-bridge.js',
   './js/cloud.js',
   './js/splash.js',
   './js/home.js',
   './js/calendar.js',
   './js/timeline.js',
   './js/register.js',
+  './js/homeadd-guide.js',
+  './js/homeadd.js',
   './js/restaurant.js',
   './js/login.js',
   './js/onboarding.js',
@@ -47,12 +52,14 @@ const ASSETS = [
   './js/community.js',
   './js/market.js',
   './js/admin.js',
-  './js/insurance.js',
-  './js/event.js',
+  './js/admin-raffle.js',
   './js/raffle.js',
+  './js/courseguide.js',
   './js/ai-agent.js',
+  './js/voice-stt.js',
   './js/ai.js',
   './js/group.js',
+  './js/autonav.js',
   './js/app.js'
 ];
 
@@ -92,6 +99,8 @@ self.addEventListener('message', event => {
 
 // Fetch Event (Network First, fallback to Cache)
 self.addEventListener('fetch', e => {
+  // 내 사이트 파일만 (길찾기·서버 응답·POST 는 캐시하지 않음)
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
     fetch(e.request)
       .then(response => {
@@ -104,7 +113,19 @@ self.addEventListener('fetch', e => {
       })
       .catch(() => {
         // 네트워크 실패 시 캐시 반환
-        return caches.match(e.request);
+        return caches.match(e.request, { ignoreSearch: true });
       })
   );
+});
+
+// '다음 이동' 알림을 누르면 → 앱을 ?go=next 로 열어 바로 길안내
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || self.registration.scope;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const w = wins.find(c => c.url.startsWith(self.registration.scope));
+    if (w) { try { await w.focus(); if ('navigate' in w) { await w.navigate(url); return; } } catch (err) { } }
+    await self.clients.openWindow(url);
+  })());
 });

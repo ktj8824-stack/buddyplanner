@@ -243,10 +243,15 @@
 .rec-holes-grid { display:grid; grid-template-columns:repeat(9, 1fr); gap:3px; }
 .rec-holes-grid label { display:flex; flex-direction:column; align-items:center; gap:2px; }
 .rec-holes-grid label span { font-size:9.5px; font-weight:700; color:#94a3b8; }
-.rec-holes-grid input { width:100%; height:32px; border:1px solid #e2e8f0; border-radius:6px; background:#f8fafc; text-align:center; font-size:13px; font-weight:800; color:#0f172a; padding:0; -moz-appearance:textfield; }
+.rec-holes-grid input { width:100%; height:32px; border:1px solid #e2e8f0; border-radius:6px; background:#f8fafc; text-align:center; font-size:16px; font-weight:800; color:#0f172a; padding:0; -moz-appearance:textfield; }
 .rec-holes-grid input::-webkit-outer-spin-button, .rec-holes-grid input::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
 .rec-holes-hint { font-size:10.5px; color:#94a3b8; margin-top:6px; }
 .rec-nine { align-self:center; font-size:11px; font-weight:800; color:#7c3aed; background:#f5f3ff; border:1px solid #ede9fe; border-radius:6px; padding:2px 6px; margin-right:6px; }
 .rec-nine-check { display:flex; align-items:center; gap:6px; margin-top:10px; font-size:12px; font-weight:700; color:#334155; }
 .rec-nine-check input { -webkit-appearance:checkbox; appearance:auto; width:16px; height:16px; accent-color:#007aff; }
 .rec-nine-check span { color:#94a3b8; font-weight:600; font-size:11px; }
+
+/* 기록 전 라운딩 일정: 예정(점선 파랑) / 지난 날 기록하기(주황) */
+.record-badge.plan { background: #ffffff; border: 1px dashed #93c5fd; box-shadow: none; color: #2563eb; font-size: 10.5px; }
+.record-badge.plan.past { background: #fff7ed; border: 1px solid #fdba74; color: #c2410c; }
+.record-badge.plan.past .record-badge-course { color: #ea580c; }

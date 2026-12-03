@@ -26,10 +26,12 @@ const U = {
   },
 
   hlMatch(text,q) {
-    if(!q)return text;
-    const i=text.toLowerCase().indexOf(q.toLowerCase());
-    if(i!==-1)return text.slice(0,i)+'<span class="hl">'+text.slice(i,i+q.length)+'</span>'+text.slice(i+q.length);
-    return text;
+    // 검색 결과 이름은 외부 서버에서 오므로 글자 그대로 보이게 바꾼 뒤 강조만 붙임
+    text=String(text==null?'':text);
+    if(!q)return U.esc(text);
+    const i=text.toLowerCase().indexOf(String(q).toLowerCase());
+    if(i!==-1)return U.esc(text.slice(0,i))+'<span class="hl">'+U.esc(text.slice(i,i+q.length))+'</span>'+U.esc(text.slice(i+q.length));
+    return U.esc(text);
   },
 
   /* ── Date / Time ── */
@@ -37,6 +39,26 @@ const U = {
 
   fmtDate(d){ return `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 (${this.DAYS[d.getDay()]})`; },
   fmtDateShort(d){ return `${d.getMonth()+1}월 ${d.getDate()}일 (${this.DAYS[d.getDay()]})`; },
+  /** 날짜 휠: 일 칸에 요일을 붙임 '28일 (토)' — 연·월 칸이 바뀔 때마다 다시 부름 (그 달에 없는 날은 요일 없이) */
+  wheelWeekdays(yearCol, monthCol, dayCol) {
+    const H = 44, val = c => { const it = c && c.querySelectorAll('.wheel-item')[Math.round(c.scrollTop / H)]; return it ? +it.dataset.val : 0; };
+    const y = val(yearCol), m = val(monthCol);
+    if (!y || !m || !dayCol || dayCol._wdKey === y * 100 + m) return;
+    dayCol._wdKey = y * 100 + m;
+    const last = new Date(y, m, 0).getDate(), lab = [];
+    for (let d = 1; d <= 31; d++) {
+      const w = d <= last ? new Date(y, m - 1, d).getDay() : -1;
+      lab[d] = `${d}일${w >= 0 ? ` <span class="wd${w === 6 ? ' sat' : w === 0 ? ' sun' : ''}">(${this.DAYS[w]})</span>` : ''}`;
+    }
+    dayCol.querySelectorAll('.wheel-item').forEach(it => { it.innerHTML = lab[+it.dataset.val] || it.innerHTML; });
+  },
+  /** 'YYYY-MM-DD' → 요일 표시 칸 '(토)' (단체 일정 날짜 칸 옆) */
+  wdTag(ymd) {
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(ymd || '') ? new Date(ymd + 'T00:00:00') : null;
+    if (!d || isNaN(d)) return '';
+    const w = d.getDay();
+    return `<span class="gp-wd${w === 6 ? ' sat' : w === 0 ? ' sun' : ''}">(${this.DAYS[w]})</span>`;
+  },
 
   dday(target) {
     const t=new Date();t.setHours(0,0,0,0);
@@ -75,6 +97,20 @@ const U = {
   $(sel,p=document){return p.querySelector(sel);},
   $$(sel,p=document){return p.querySelectorAll(sel);},
   /** 사용자 입력·외부 데이터를 HTML에 넣기 전 이스케이프 */
+  /** 받침에 맞춰 조사 고르기: U.josa('식당','을/를') → '식당을' */
+  josa(word, pair){
+    const w=String(word==null?'':word); const [a,b]=pair.split('/');
+    const ch=w.trim().replace(/[)\]\s.]+$/,'').slice(-1); const code=ch.charCodeAt(0)-0xAC00;
+    let jong;
+    if(code>=0&&code<=11171) jong=code%28;
+    else if(/[0-9]/.test(ch)) jong=[21,8,0,16,0,0,1,8,8,0][+ch];          // 영 일 이 삼 사 오 육 칠 팔 구
+    else if(/[a-z]/i.test(ch)) jong=/[lr]/i.test(ch)?8:(/[mn]/i.test(ch)?4:0); // CC→씨, L→엘, M→엠
+    else return w+(pair==='으로/로'?'(으)로':a+'('+b+')');
+    if(pair==='으로/로') return w+((jong===0||jong===8)?'로':'으로');   // ㄹ받침도 '로'
+    return w+(jong?a:b);
+  },
+  /** 이름 같은 글자를 onclick 안 JS 문자열로 안전하게 넣기 (작은따옴표가 있어도 깨지지 않게) */
+  jsq(v){return U.esc(JSON.stringify(String(v==null?'':v)));},
   esc(v){return String(v==null?'':v).replace(/[&<>"'`]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[c]));},
   el(tag,cls,html){const e=document.createElement(tag);if(cls)e.className=cls;if(html)e.innerHTML=html;return e;},
 
@@ -96,6 +132,17 @@ const U = {
     });
   },
 
+  /** 캘린더 종료 시각: 타임라인의 라운딩 종료(roundEnd)가 있으면 그 시각, 없으면 9홀 2.5시간·18홀 5시간. 자정을 넘기면 다음 날 */
+  _roundEndStr(s, d, th, tm) {
+    const pad = (n) => String(n).padStart(2,'0');
+    const startMin = th * 60 + tm;
+    let len = String(s.roundLength || '18') === '9' ? 150 : 300;
+    const re = s.timeline && (s.timeline.roundEnd || s.timeline.roundFinish);
+    if (re && /^\d{1,2}:\d{2}$/.test(re)) { const [eh, em] = re.split(':').map(Number); let m = eh * 60 + em - startMin; if (m <= 0) m += 1440; if (m > 0 && m < 720) len = m; }
+    const end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, startMin + len);
+    return `${end.getFullYear()}${pad(end.getMonth()+1)}${pad(end.getDate())}T${pad(end.getHours())}${pad(end.getMinutes())}00`;
+  },
+
   /* ── iCalendar (.ics) Generation ── */
   generateICS(schedule) {
     const s = schedule;
@@ -104,14 +151,13 @@ const U = {
     const [th,tm] = s.teeOff.split(':').map(Number);
 
     const dtStart = `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(th)}${pad(tm)}00`;
-    // 라운딩은 보통 5시간
-    const endH = th + 5;
-    const dtEnd = `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(endH % 24)}${pad(tm)}00`;
+    const dtEnd = this._roundEndStr(s, d, th, tm);
 
     // 알림: 준비 시작 시간
     const tl = s.timeline;
     const [ah,am] = tl.prepStart.split(':').map(Number);
-    const alarmMinutes = (th*60+tm) - (ah*60+am);
+    let alarmMinutes = (th*60+tm) - (ah*60+am);
+    if (alarmMinutes < 0) alarmMinutes += 1440; // 준비 시작이 전날 밤
 
     const ics = [
       'BEGIN:VCALENDAR',
@@ -141,8 +187,7 @@ const U = {
     const d = s.date;
     const [th,tm] = s.teeOff.split(':').map(Number);
     const startStr = `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(th)}${pad(tm)}00`;
-    const endH = th + 5;
-    const endStr = `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(endH % 24)}${pad(tm)}00`;
+    const endStr = this._roundEndStr(s, d, th, tm);
     
     const title = encodeURIComponent(`⛳ ${s.course.name} 라운딩`);
     const tl = s.timeline;
@@ -169,32 +214,32 @@ const U = {
     
     const appleBtn = showApple ? `
         <button class="btn" style="margin-bottom:var(--sp-3);width:100%;background:var(--bg-input);border:1px solid var(--border-default);color:var(--text-100);" onclick="U.downloadICSFile(${idx})">
-          🍏 아이폰 캘린더 연동
+          ${U.ico('cal', 18)} 아이폰 캘린더 연동
         </button>
     ` : '';
     
     const googleBtn = showGoogle ? `
         <a href="${googleUrl}" target="_blank" class="btn" style="margin-bottom:var(--sp-3);display:flex;align-items:center;justify-content:center;width:100%;background:var(--bg-input);border:1px solid var(--border-default);color:var(--text-100);text-decoration:none;font-weight:var(--fw-bold);height:48px;border-radius:var(--r-md);" onclick="App.closeModal()">
-          🤖 안드로이드 캘린더 연동
+          ${U.ico('cal', 18)} 안드로이드 캘린더 연동
         </a>
     ` : '';
 
     const modalContent = `
       <div class="cal-sync-modal-content" style="padding:var(--sp-2) 0;">
-        <div style="font-size:48px; text-align:center; margin-bottom:var(--sp-2);">🗓️</div>
+        <div class="u-ico-big">${U.ico('cal', 34)}</div>
         <h3 style="text-align:center; margin-bottom:var(--sp-2);">일정 및 알람 연동</h3>
         <p style="margin-bottom:var(--sp-5);text-align:center;font-size:var(--fs-sm);color:var(--text-400);line-height:var(--lh-relaxed);">
           스마트 플랜을 캘린더와 알람에 연동하여 일정을 놓치지 마세요!
         </p>
         <button class="btn btn-primary" style="margin-bottom:var(--sp-3);width:100%;background:var(--accent);color:#fff;border:none;" onclick="App.closeModal(); setTimeout(()=>U.openNativeAlarm(${idx}), 100)">
-          ⏰ 기상 알람 자동 설정
+          ${U.ico('clock', 18)} 기상 알람 자동 설정
         </button>
         ${appleBtn}
         ${googleBtn}
         <button class="btn" style="margin-top:var(--sp-2); width:100%; background:transparent; border:none; color:var(--text-400);" onclick="App.closeModal()">다음에 할게요</button>
       </div>
     `;
-    App.showModal('📅 알람 및 캘린더 연동', modalContent);
+    App.showModal('알람 및 캘린더 연동', modalContent);
   },
 
   downloadICS(schedule) {
@@ -259,7 +304,15 @@ const U = {
     const msg = encodeURIComponent(`BuddyPlanner 기상 (${s.course.name})`);
     
     const isAndroid = /Android/.test(navigator.userAgent);
-    
+    // 아이폰 앱: 시계 앱에 알람을 넣을 수 없음 → 앱이 폰 알림으로 단계마다 예약해 둠
+    const C = window.Capacitor;
+    if (!isAndroid && C && C.getPlatform && C.getPlatform() === 'ios') {
+      if (s.alarmOff && typeof Timeline !== 'undefined' && Timeline.alarmOn) { Timeline.schedIdx = idx; try { Timeline.alarmOn(); } catch (e) { } }
+      try { if (window.NativeApp && NativeApp.resyncAlarms) NativeApp.resyncAlarms(); } catch (e) { }
+      this.toast(`⏰ ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')} 준비 시작부터 단계마다 알림으로 깨워 드릴게요.`, 3500);
+      return;
+    }
+
     if (isAndroid) {
       // Android Intent for Clock App
       const intentUrl = `intent://#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=${h};i.android.intent.extra.alarm.MINUTES=${m};S.android.intent.extra.alarm.MESSAGE=${msg};B.android.intent.extra.alarm.SKIP_UI=false;end`;
@@ -283,5 +336,96 @@ const U = {
     }
   },
 
-  haptic() { if(navigator.vibrate) navigator.vibrate(10); }
+  haptic() { if(navigator.vibrate) navigator.vibrate(10); },
+
+  /** 아이폰·안드로이드 앱 안인지 (카카오 '웹용' 공유는 앱 주소(capacitor://localhost)에서 막혀 무반응) */
+  /** 카카오톡 공유 (SDK v1 은 Kakao.Link, v2 는 Kakao.Share) — 보냈으면 true */
+  /** 화면용 선 아이콘 (이모지 대신 — 앱 전체가 같은 모양으로 보이게). U.ico('pin') / U.ico('gift', 36) */
+  _ICO: {
+    pin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21Z"/><circle cx="12" cy="10" r="2.3"/>',
+    flag: '<path d="M5.5 21V4M5.5 4.5h12l-2.2 4 2.2 4h-12"/>',
+    cal: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    clock: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M5 4.5 2.8 6.6M19 4.5l2.2 2.1"/>',
+    clip: '<rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9 4.5V3.6A1.1 1.1 0 0 1 10.1 2.5h3.8A1.1 1.1 0 0 1 15 3.6v.9M8.5 10.5h7M8.5 14.5h7"/>',
+    lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+    signal: '<path d="M2.5 9.5a14 14 0 0 1 19 0M5.8 13a9.2 9.2 0 0 1 12.4 0M9 16.4a4.5 4.5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1"/>',
+    gift: '<rect x="3.5" y="9" width="17" height="4" rx="1"/><path d="M5 13v7.5h14V13M12 9v11.5M12 9S9 3.5 7 5.3 9 9 12 9Zm0 0s3-5.5 5-3.7S15 9 12 9Z"/>',
+    spark: '<path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7ZM19 16.5l.8 2 2 .7-2 .7-.8 2-.8-2-2-.7 2-.7Z"/>',
+    home: '<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/>',
+    office: '<rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M9 8h1.5M13.5 8H15M9 12h1.5M13.5 12H15M10.5 20.5V17h3v3.5"/>',
+    bulb: '<path d="M9 18h6M10 21h4M8.2 14.5A6 6 0 1 1 15.8 14.5c-.8.7-1.3 1.5-1.3 2.5h-5c0-1-.5-1.8-1.3-2.5Z"/>',
+    camera: '<path d="M4 8.5h3l1.5-2.5h7L17 8.5h3a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="14" r="3.5"/>',
+    cloud: '<path d="M7 18.5a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17 9.6a4.5 4.5 0 0 1 0 8.9Z"/>',
+    meal: '<path d="M7 3v8M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 11v10M17 3c-2 1.5-3 4-3 7h3v11"/>',
+    car: '<path d="M5 12 6.9 7.3A2 2 0 0 1 8.8 6h6.4a2 2 0 0 1 1.9 1.3L19 12"/><rect x="3.5" y="12" width="17" height="5" rx="1.5"/><path d="M6.5 17v2M17.5 17v2"/>',
+    ball: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5h.01M13 8h.01M14.5 11.5h.01M11 12.5h.01"/>',
+    golfer: '<circle cx="14" cy="5" r="2"/><path d="M14 8.5 10.5 12l2.5 3v5.5M10.5 12 7 20.5M14 8.5l3.5 3M6 4l4.5 8"/>',
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
+    target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/>',
+  },
+  ico(name, size) {
+    const d = this._ICO[name]; if (!d) return '';
+    const z = size || 16;
+    return `<svg class="u-ico" viewBox="0 0 24 24" width="${z}" height="${z}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  },
+
+  /** 앱(안드로이드·아이폰)에서 카카오톡 공유 카드 보내기. 카카오 JS 형식(objectType: feed)을 받아 SDK 형식으로 바꿔 넘김.
+   *  성공하면 true, 플러그인이 없는 옛 앱·카톡 미설치·오류면 false (→ 휴대폰 공유 창으로 대신) */
+  async kakaoNativeShare(feed) {
+    const C = window.Capacitor;
+    if (!C || typeof C.isNativePlatform !== 'function' || !C.isNativePlatform()) return false;
+    // 아이폰 앱: 카카오 공유 기능이 앱 안에 없음 → buddyplanner.kr 중계 페이지를 사파리로 열어 카드로 보냄
+    //   (그냥 두면 긴 링크 주소가 그대로 찍힌 글로 가 버림)
+    if (C.getPlatform && C.getPlatform() === 'ios' && feed && feed.content) {
+      try {
+        const b = btoa(unescape(encodeURIComponent(JSON.stringify(feed)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        window.location.href = 'https://buddyplanner.kr/kshare.html#' + b;
+        return true;
+      } catch (e) { console.warn('[KakaoShare] 아이폰 중계 실패', e); return false; }
+    }
+    C.Plugins = C.Plugins || {};
+    const P = C.Plugins.KakaoShare || (typeof C.registerPlugin === 'function' ? (C.Plugins.KakaoShare = C.registerPlugin('KakaoShare')) : null);
+    if (!P || !feed || !feed.content) return false;
+    const lk = (l) => { l = l || {}; const o = {}; if (l.webUrl) o.web_url = l.webUrl; if (l.mobileWebUrl) o.mobile_web_url = l.mobileWebUrl; return o; };
+    const c = feed.content;
+    const t = {
+      object_type: 'feed',
+      content: { title: c.title || '', description: c.description || '', image_url: c.imageUrl || '', image_width: 1200, image_height: 630, link: lk(c.link) },
+      buttons: (feed.buttons || []).slice(0, 2).map(b => ({ title: b.title, link: lk(b.link) }))
+    };
+    try {
+      await P.shareFeed({ template: JSON.stringify(t) });
+      return true;
+    } catch (e) {
+      console.warn('[KakaoShare] 앱 공유 실패 → 휴대폰 공유 창', e);
+      return false;
+    }
+  },
+
+  kakaoSend(opts) {
+    if (typeof Kakao === 'undefined') return false;
+    if (!Kakao.isInitialized() && typeof Login !== 'undefined' && Login.KAKAO_JS_KEY) Kakao.init(Login.KAKAO_JS_KEY);
+    const api = Kakao.Share || Kakao.Link;
+    if (!api || !api.sendDefault) return false;
+    // 그림 크기를 안 알려 주면 카톡이 정사각형으로 잘라서 보여 줌 (캐릭터·글자가 잘림) → 공유 그림 크기(1200×630)를 같이 보냄
+    const c = opts && opts.content;
+    if (c && c.imageUrl && !c.imageWidth) { c.imageWidth = 1200; c.imageHeight = 630; }
+    api.sendDefault(opts);
+    return true;
+  },
+  isNativeApp() { try { return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()); } catch (e) { return false; } },
+  /** 앱에서 카톡으로 보내기: 휴대폰 공유 창(카카오톡 고르기) → 안 되면 내용 복사 후 카카오톡 열기 */
+  async shareOut({ title = '', text = '', url = '' } = {}) {
+    const full = url && text.indexOf(url) < 0 ? `${text}\n${url}` : text;
+    try {
+      const Share = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Share;
+      if (Share) { await Share.share({ title, text: full }); return true; }
+      if (navigator.share) { await navigator.share({ title, text: full }); return true; }
+    } catch (e) { if (e && (e.name === 'AbortError' || /cancel/i.test(e.message || ''))) return true; }
+    try { await navigator.clipboard.writeText(full); }
+    catch (e) { prompt('아래 내용을 복사해 카톡방에 붙여 넣어 주세요', full); return false; }
+    U.toast('내용을 복사했어요. 카카오톡 단톡방에 붙여 넣어 주세요', 3200);
+    if (this.isNativeApp()) setTimeout(() => { location.href = 'kakaotalk://'; }, 900);
+    return true;
+  },
 };

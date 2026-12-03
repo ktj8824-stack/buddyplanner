@@ -2,18 +2,56 @@
    BuddyPlanner v2 — API Module
    ========================================= */
 
-// 카카오 장소 검색은 서버(Supabase Edge Function ai-chat)에서만 합니다. 앱에는 카카오 REST 키를 넣지 않습니다.
+// 카카오 장소 검색은 서버(Supabase Edge Function place-search)에서만 합니다. 앱에는 카카오 REST 키를 넣지 않습니다.
+// 골프장·주소·주변 식당 검색은 카카오가 먼저, 실패하면 TMAP으로 넘어갑니다. (길찾기·출발 시간은 TMAP)
+
+const PlaceAPI = {
+  /** 서버의 카카오 검색. 쓸 수 없거나 실패하면 null (그때는 TMAP으로) */
+  async call(body) {
+    if (typeof Cloud === 'undefined' || !Cloud.isConfigured || !Cloud.isConfigured() || !Cloud.isSignedIn()) return null;
+    try {
+      const { url, key } = Cloud.cfg();
+      const token = await Cloud._freshToken();
+      const res = await fetch(`${url}/functions/v1/place-search`, {
+        method: 'POST',
+        headers: { apikey: key, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) return null;
+      const d = await res.json();
+      return Array.isArray(d.places) ? d.places : null;
+    } catch (e) {
+      console.warn('[PlaceAPI] 카카오 검색 실패, TMAP으로 대체', e);
+      return null;
+    }
+  }
+};
 
 const TmapAPI = {
   APP_KEY: (window.APP_CONFIG || {}).TMAP_APP_KEY || '',
 
-  async searchPlace(keyword, isGolfCourse = true) {
+  /** 마지막 검색이 실패했으면 화면에 보여 줄 안내, 아니면 null (결과 없음과 구분) */
+  lastSearchError: null,
+  searchFailText() {
+    if (!this.lastSearchError) return null;
+    return this.lastSearchError === 'offline' ? '인터넷 연결을 확인해 주세요' : '검색이 잠시 안 돼요. 잠시 후 다시 시도해 주세요.';
+  },
+
+  /** opts.quiet: 실패해도 토스트를 띄우지 않음 (부르는 쪽이 검색 결과 칸에 안내를 직접 표시할 때) */
+  async searchPlace(keyword, isGolfCourse = true, opts = {}) {
+    this.lastSearchError = null;
     if (!keyword || keyword.trim() === '') return [];
 
     try {
       let searchQuery = keyword;
       
       const isChosungOnly = /^[ㄱ-ㅎ\s]+$/.test(keyword.trim());
+
+      // 1) 카카오 (초성만 입력한 경우는 카카오가 못 찾아서 바로 TMAP)
+      if (!isChosungOnly) {
+        const kakao = await PlaceAPI.call({ mode: 'keyword', q: keyword.trim(), golf: !!isGolfCourse });
+        if (kakao) return kakao;
+      }
 
       if (isGolfCourse && !isChosungOnly && !searchQuery.includes('골프') && !searchQuery.toLowerCase().includes('cc')) {
         searchQuery += ' 골프장';
@@ -26,9 +64,9 @@ const TmapAPI = {
         method: 'GET'
       });
 
+      if (response.status === 204) return [];   // 티맵은 결과가 없으면 내용 없이 204로 답함 → '결과 없음'
       if (!response.ok) {
-        const errorText = await response.text();
-        alert(`티맵 서버 에러: [${response.status}] ${errorText}`);
+        console.warn('[TmapAPI] 검색 실패', response.status, await response.text().catch(() => ''));
         throw new Error('티맵 API 요청 실패');
       }
 
@@ -54,10 +92,14 @@ const TmapAPI = {
       });
     } catch (error) {
       console.error('티맵 검색 오류:', error);
-      U.toast('티맵 API 검색 중 오류가 발생했습니다.');
+      TmapAPI.lastSearchError = navigator.onLine === false ? 'offline' : 'fail';
+      if (!opts.quiet) U.toast(TmapAPI.searchFailText());
       return [];
     }
   },
+
+  /** 길찾기 8초 제한 — 신호가 약해 오래 걸리면 끊고 어림값으로 넘어감 */
+  _timeout(ms = 8000) { try { return AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined; } catch (e) { return undefined; } },
 
   async getRouteTime(startX, startY, endX, endY) {
     if (!startX || !startY || !endX || !endY) return null;
@@ -65,7 +107,7 @@ const TmapAPI = {
     try {
       const qs = `version=1&startX=${startX}&startY=${startY}&endX=${endX}&endY=${endY}&reqCoordType=WGS84GEO&resCoordType=WGS84GEO&searchOption=0&trafficInfo=Y&appKey=${TmapAPI.APP_KEY}`;
       const response = await fetch('https://apis.openapi.sk.com/tmap/routes?' + qs, {
-        method: 'GET'
+        method: 'GET', signal: TmapAPI._timeout()
       });
 
       if (!response.ok) {
@@ -86,7 +128,7 @@ const TmapAPI = {
   },
 
   async getPredictiveRouteTime(startX, startY, endX, endY, targetTimeIso, predictionType = "W02") {
-    // W01: Departure time, W02: Arrival time
+    // W02: 이 시각에 도착하는 기준(기본) / W01: 이 시각에 출발하는 기준
     if (!startX || !startY || !endX || !endY || !targetTimeIso) return null;
 
     try {
@@ -98,7 +140,7 @@ const TmapAPI = {
       if (dateObj.getTime() < Date.now()) {
         console.log('과거 시간 탐색 요청이므로 기본 라우팅으로 Fallback 합니다.');
         const qs = `version=1&startX=${startX}&startY=${startY}&endX=${endX}&endY=${endY}&reqCoordType=WGS84GEO&resCoordType=WGS84GEO&searchOption=0&trafficInfo=N&appKey=${TmapAPI.APP_KEY}`;
-        const res = await fetch('https://apis.openapi.sk.com/tmap/routes?' + qs, { method: 'GET' });
+        const res = await fetch('https://apis.openapi.sk.com/tmap/routes?' + qs, { method: 'GET', signal: TmapAPI._timeout() });
         if(res.ok) {
           const d = await res.json();
           if (d?.features?.[0]) return Math.ceil(d.features[0].properties.totalTime / 60);
@@ -122,12 +164,15 @@ const TmapAPI = {
         routesInfo: {
           departure: { name: "출발지", lon: startX.toString(), lat: startY.toString() },
           destination: { name: "도착지", lon: endX.toString(), lat: endY.toString() },
-          predictionType: predictionType,
+          // TMAP 값: 'departure' = 이 시각에 '도착'하려면 언제 출발? / 'arrival' = 이 시각에 '출발'하면 언제 도착?
+          // (2026-11 실제 호출로 확인. 예전 'W01'·'W02'는 TMAP이 거절해서 예측이 계속 실패했음)
+          predictionType: predictionType === 'W01' ? 'arrival' : 'departure',
           predictionTime: predictionTime
         }
       };
 
       const response = await fetch('https://apis.openapi.sk.com/tmap/routes/prediction?' + qs, {
+        signal: TmapAPI._timeout(),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -152,12 +197,15 @@ const TmapAPI = {
 
   async searchNearbyPlaces(lat, lng, keyword = '맛집', radius = 3) {
     if (!lat || !lng) return [];
+    // 1) 카카오
+    const kakao = await PlaceAPI.call({ mode: 'nearby', lat, lng, radius_km: radius, q: keyword });
+    if (kakao) return kakao;
     try {
       // radius 단위는 km
       const searchUrl = `https://apis.openapi.sk.com/tmap/pois?version=1&searchKeyword=${encodeURIComponent(keyword)}&centerLon=${lng}&centerLat=${lat}&radius=${radius}&resCoordType=WGS84GEO&reqCoordType=WGS84GEO&count=60&appKey=${TmapAPI.APP_KEY}`;
       
       const response = await fetch(searchUrl, { method: 'GET' });
-      if (!response.ok) return [];
+      if (response.status === 204 || !response.ok) return [];
 
       const data = await response.json();
       if (!data.searchPoiInfo || !data.searchPoiInfo.pois || !data.searchPoiInfo.pois.poi) return [];

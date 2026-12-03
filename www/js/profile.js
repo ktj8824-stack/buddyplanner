@@ -32,139 +32,162 @@ const Profile = {
     const currentPoints = Points.balance();
     const pm = Points.meta();
 
+    const chev = '<svg class="v2-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
+    const provName = { kakao: '카카오', google: '구글', apple: 'Apple' }[provider];
+    // 로그인이 풀린 상태(서버 세션 없음)인데 예전 로그인 표시가 남아 있으면 → '풀렸어요'로 알리고 다시 로그인 버튼
+    const everLogged = localStorage.getItem('bp_logged_in') === 'true';
+    const lostLogin = typeof Cloud !== 'undefined' && Cloud.isConfigured() && !Cloud.isSignedIn() && everLogged;
+    const dirtyN = (() => { try { return (JSON.parse(localStorage.getItem('bp_sync_dirty') || '[]') || []).length; } catch (e) { return 0; } })();
+    const showLogout = everLogged || (typeof Cloud !== 'undefined' && Cloud.isSignedIn());
+    const prep = (() => { const v = parseInt(localStorage.getItem('bp_last_prep'), 10); return v > 0 ? v : 30; })();
+    const navPref = (typeof AutoNav !== 'undefined' ? AutoNav.pref() : 'choice');
+    const navName = { tmap: 'TMAP', kakao: '카카오내비', choice: '매번 선택' }[navPref] || '매번 선택';
+    const alarmSt = Profile.alarmStatusText();
+    const cloudOn = typeof Cloud !== 'undefined' && Cloud.isConfigured() && Cloud.isSignedIn();
+    const seg = (cur, items, fn) => items.map(([v, l]) => `<button class="setting-opt-btn ${cur === v ? 'on active' : ''}" onclick="${fn}('${v}', this)">${l}</button>`).join('');
+    const homeRow = homeName
+      ? `<button class="v2-li" onclick="Profile.searchAndSaveAddress('home')"><span class="k">집 주소</span><span class="v">${U.esc(homeName)}</span>${chev}</button>`
+      : `<button class="v2-li warn" onclick="Profile.searchAndSaveAddress('home')">
+          <span class="ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 11 12 4l8 7v9H4z"/></svg></span>
+          <span class="k"><b>집 주소</b><small>아직 없어요 · 등록하면 출발 시간이 정확해져요</small></span><span class="go">등록</span></button>`;
+
     app.innerHTML = `
-      <div class="screen-scroll">
-        <div class="profile-hero">
-          <div class="profile-avatar">${avatarLetter}</div>
-          <div class="profile-name">${U.esc(userName)}</div>
-          <div class="profile-email">${U.esc(userEmail)}</div>
-          ${State.isPro ? '<div style="margin-top:8px; display:inline-block; padding:4px 12px; background:var(--gold-dim); color:var(--gold-500); border:1px solid rgba(217,119,6,0.3); border-radius:var(--r-full); font-size:12px; font-weight:bold;">👑 PRO 멤버</div>' : ''}
-        </div>
-        
-        <div style="margin: var(--sp-4) var(--sp-5) var(--sp-6);">
-          <div style="background:var(--bg-100); border-radius:var(--r-xl); padding:var(--sp-4); display:flex; align-items:center; justify-content:space-between; box-shadow:var(--shadow-sm); border:1px solid var(--border-default);">
-            <div>
-              <div style="font-size:var(--fs-sm); color:var(--text-400); font-weight:bold; margin-bottom:4px;">내 포인트</div>
-              <div style="font-size:1.5rem; font-weight:800; color:var(--text-900); font-family:'Montserrat', sans-serif;">
-                <span style="color:var(--primary); margin-right:4px;">P</span><span data-points>${currentPoints.toLocaleString()}</span>
-              </div>
-            </div>
-            <button onclick="Profile.watchAd()" class="ad-reward-btn">
-              <span>광고 보고 ${pm.ad_points}P 받기 <span data-ad-count style="font-size:11px; font-weight:normal; opacity:0.9;">${pm.ad_today}/${pm.ad_limit}</span></span>
-            </button>
+      <div class="v2-pagehead"><h1>마이</h1></div>
+      <div class="v2-scroll">
+        <div class="v2-body">
+          ${lostLogin ? `<div class="v2-lost">지금은 이 기기에만 저장돼요.${dirtyN ? ' 서버에 올리지 못한 변경이 있어요.' : ''} 다시 로그인하면 일정과 기록이 서버에 저장돼요.</div>` : ''}
+          <div class="v2-card v2-me">
+            <div class="v2-avatar profile-avatar">${avatarLetter}</div>
+            <div class="t"><b class="profile-name">${U.esc(userName)}</b><small>${lostLogin ? '로그인이 풀렸어요' : (provName ? provName + ' 계정으로 로그인' : (userEmail ? U.esc(userEmail) : '로그인하지 않음'))}</small></div>
+            ${lostLogin ? `<button class="v2-me-edit v2-me-relogin" onclick="App.navigate('login')">다시 로그인</button>` : `<button class="v2-me-edit" onclick="Profile.editProfile()">프로필 편집</button>`}
           </div>
-        </div>
-
-        ${!State.isPro ? `
-        <div style="margin: 0 var(--sp-5) var(--sp-6);">
-          <div style="background:linear-gradient(135deg, #0f172a, #1e293b); border-radius:var(--r-xl); padding:var(--sp-4); color:#fff; display:flex; align-items:center; justify-content:space-between; box-shadow:var(--shadow-md);">
-            <div>
-              <div style="font-size:var(--fs-sm); color:var(--gold-300); font-weight:bold; margin-bottom:2px;">BuddyPlanner PRO</div>
-              <div style="font-size:var(--fs-lg); font-weight:800;">프리미엄 혜택 만나보기</div>
+          <div class="v2-me-grid">
+            <div class="v2-me-box pt" onclick="Profile.watchAd()">
+              <span>내 포인트</span><b><span data-points>${currentPoints.toLocaleString()}</span> P</b>
+              <small>광고 보고 ${pm.ad_points}P 받기 · 오늘 <span data-ad-count>${pm.ad_today}/${pm.ad_limit}</span></small>
             </div>
-            <button onclick="App.navigate('upgrade')" style="background:var(--gold-400); color:#fff; padding:8px 16px; border-radius:var(--r-full); font-weight:bold; font-size:var(--fs-sm); box-shadow:var(--glow-gold);">업그레이드</button>
-          </div>
-        </div>
-        ` : ''}
-
-        <div class="profile-section">
-          <div class="profile-section-title">기본 설정</div>
-          
-          <div class="setting-card">
-            <div class="setting-item" style="flex-direction:column; align-items:flex-start; border-bottom:1px solid var(--border-default);">
-              <div class="setting-item-header" style="margin-bottom:8px;">닉네임</div>
-              <input type="text" id="prof-nickname" class="form-input" value="${U.esc(userName)}" placeholder="사용하실 닉네임을 입력하세요" style="width:100%; padding:10px 14px; border-radius:10px; border:1px solid var(--border-default); background:var(--bg-input); font-size:15px;" onchange="Profile.saveNickname(this.value)" />
-            </div>
-            
-            <div class="setting-item">
-              <div class="setting-item-header">글꼴 스타일</div>
-              <div class="setting-options">
-                <button class="setting-opt-btn ${currentFont==='Pretendard'?'active':''}" onclick="Profile.setFont('Pretendard', this)">고딕 (기본)</button>
-                <button class="setting-opt-btn ${currentFont==='Nanum Myeongjo'?'active':''}" onclick="Profile.setFont('Nanum Myeongjo', this)">명조체</button>
-                <button class="setting-opt-btn ${currentFont==='Gowun Dodum'?'active':''}" onclick="Profile.setFont('Gowun Dodum', this)">둥근고딕</button>
-              </div>
-            </div>
-            
-            <div class="setting-item">
-              <div class="setting-item-header">글자 크기</div>
-              <div class="setting-options">
-                <button class="setting-opt-btn ${currentSize==='small'?'active':''}" onclick="Profile.setSize('small', this)">작게</button>
-                <button class="setting-opt-btn ${currentSize==='medium'?'active':''}" onclick="Profile.setSize('medium', this)">보통</button>
-                <button class="setting-opt-btn ${currentSize==='large'?'active':''}" onclick="Profile.setSize('large', this)">크게</button>
-              </div>
+            <div class="v2-me-box pro" onclick="App.navigate('upgrade')">
+              <span>현재 이용권</span><b>${State.isPro || Billing.promoActive() ? 'PRO' : '무료'}</b>
+              <small>${State.isPro ? 'PRO 이용 중 · 관리' : (Billing.promoActive() ? (Billing.promoDated() ? `출시 기념 무료 <b class="v2-me-dday">${Billing.promoDaysLeft()}일</b> 남음<br>${Billing.promoLabel()}까지` : '출시 기념 무료<br>지금은 모두 무료') : 'PRO 혜택 보기')}</small>
             </div>
           </div>
 
-          <div class="profile-section-title">자주 출발하는 장소</div>
-          
-          <div style="display:flex; flex-direction:row; gap:8px;">
-            <div class="setting-card" style="flex:1; min-width:0; padding:16px 8px; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;" onclick="Profile.searchAndSaveAddress('home')">
-              <span class="address-icon" style="font-size:24px; margin-bottom:8px;">🏠</span>
-              <div id="prof-home-container" style="width:100%; overflow:hidden;">
-                ${homeName ? `<div style="font-size:15px; font-weight:700; color:var(--text-100); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding: 0 4px;">${homeName}</div>` : `<div style="font-size:14px; color:var(--text-400); font-weight:600;">집 주소 검색</div>`}
-              </div>
-            </div>
-            <div class="setting-card" style="flex:1; min-width:0; padding:16px 8px; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;" onclick="Profile.searchAndSaveAddress('work')">
-              <span class="address-icon" style="font-size:24px; margin-bottom:8px;">🏢</span>
-              <div id="prof-office-container" style="width:100%; overflow:hidden;">
-                ${workName ? `<div style="font-size:15px; font-weight:700; color:var(--text-100); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding: 0 4px;">${workName}</div>` : `<div style="font-size:14px; color:var(--text-400); font-weight:600;">회사 주소 검색</div>`}
-              </div>
-            </div>
+          <div class="v2-sec-title">타임라인 설정</div>
+          <div class="v2-list">
+            ${homeRow}
+            <button class="v2-li" onclick="Profile.searchAndSaveAddress('work')"><span class="k">회사 주소</span><span class="v">${workName ? U.esc(workName) : '등록'}</span>${chev}</button>
+            <button class="v2-li" onclick="Profile.pickPrep()"><span class="k">기본 준비 시간</span><span class="v">${prep}분</span>${chev}</button>
+            <button class="v2-li" onclick="AutoNav.openGuide()"><span class="k">길안내 앱<small>차에 타면 자동 길안내도 여기서 켜요</small></span><span class="v">${navName}</span>${chev}</button>
+            <button class="v2-li" onclick="Profile.openAlarm()"><span class="k">알람 소리<small data-alarm-status style="${alarmSt ? '' : 'display:none'}">${alarmSt}</small></span><span class="v">버디 알람</span>${chev}</button>
           </div>
-          
-          <div class="profile-section-title">데이터 관리</div>
-          
-          <div class="setting-card">
-            ${(typeof Cloud !== 'undefined' && Cloud.isConfigured()) ? `
-            <div class="setting-item" style="cursor:pointer" onclick="Profile.syncNow()">
-              <div class="address-input-wrap" style="flex:1">
-                <span class="address-icon">☁️</span>
-                <div class="address-input" style="display:flex; flex-direction:column; align-items:flex-start; background:transparent; color:var(--text-800)">
-                  <span>클라우드 동기화 ${Cloud.isSignedIn() ? '<span style="font-size:12px; color:var(--accent);">지금 동기화</span>' : ''}</span>
-                  <span id="cloud-status-text" style="font-size:12px; color:var(--text-400); font-weight:400;">${Cloud.statusText()}</span>
-                </div>
-              </div>
-            </div>` : ''}
-            <div class="setting-item" style="cursor:pointer" onclick="Profile.exportData()">
-              <div class="address-input-wrap" style="flex:1">
-                <span class="address-icon">📤</span>
-                <div class="address-input" style="display:flex; align-items:center; background:transparent; color:var(--text-800)">
-                  데이터 백업하기 (기기 저장)
-                </div>
-              </div>
-            </div>
-            
-            <div class="setting-item" style="cursor:pointer" onclick="Profile.importData()">
-              <div class="address-input-wrap" style="flex:1">
-                <span class="address-icon">📥</span>
-                <div class="address-input" style="display:flex; align-items:center; background:transparent; color:var(--text-800)">
-                  데이터 불러오기 (파일 선택)
-                </div>
-              </div>
-            </div>
+
+          <div class="v2-sec-title">화면</div>
+          <div class="v2-list">
+            <div class="v2-li-block"><span>글자 크기</span><div class="v2-seg setting-options">${seg(currentSize, [['small', '작게'], ['medium', '보통'], ['large', '크게']], 'Profile.setSize')}</div></div>
+            <div class="v2-li-block"><span>글꼴</span><div class="v2-seg setting-options">${seg(currentFont, [['Pretendard', '고딕'], ['Nanum Myeongjo', '명조'], ['Gowun Dodum', '둥근고딕']], 'Profile.setFont')}</div></div>
           </div>
-          
-          ${this.canAdmin() ? `
-          <div class="setting-card" style="margin-top:20px;">
-            <div class="setting-item" style="cursor:pointer" onclick="Profile.openAdmin()">
-              <div class="address-input-wrap" style="flex:1">
-                <span class="address-icon">⚙️</span>
-                <div class="address-input" style="display:flex; align-items:center; background:transparent; color:var(--text-800); font-weight:700;">
-                  [대표님 전용] 버디마켓 관리자 모드
-                </div>
-              </div>
-            </div>
+
+          ${(() => {
+            // 로그인한 사람은 자동 보관이 항상 되므로 따로 보여 주지 않음. 로그인 안 한 사람에게만 안내.
+            // 파일 백업·불러오기는 관리자에게만.
+            const needLogin = typeof Cloud !== 'undefined' && Cloud.isConfigured() && !cloudOn;
+            const rows = (needLogin ? `<button class="v2-li" onclick="App.navigate('login')"><span class="k">로그인하고 자동 보관 켜기<small>로그인하면 일정과 기록이 자동으로 보관돼요</small></span>${chev}</button>` : '')
+              + (this.canAdmin() ? `<button class="v2-li" onclick="Profile.exportData()"><span class="k">기기에 파일로 백업</span>${chev}</button>
+            <button class="v2-li" onclick="Profile.importData()"><span class="k">파일에서 불러오기</span>${chev}</button>` : '');
+            return rows ? `<div class="v2-sec-title">데이터</div>
+          <div class="v2-list">
+            ${rows}
+          </div>` : '';
+          })()}
+
+          <div class="v2-sec-title">계정</div>
+          <div class="v2-list">
+            ${this.canAdmin() ? `<button class="v2-li" onclick="Profile.openAdmin()"><span class="k" style="font-weight:700;">[대표님 전용] 버디마켓 관리자 모드</span>${chev}</button>` : ''}
+            <a class="v2-li" href="./privacy.html" style="text-decoration:none;"><span class="k">개인정보처리방침</span>${chev}</a>
+            ${showLogout ? `<button class="v2-li" id="v2-logout" onclick="Profile.logout()"><span class="k">로그아웃</span></button>` : `<button class="v2-li" onclick="App.navigate('login')"><span class="k">로그인</span>${chev}</button>`}
           </div>
-          ` : ''}
-          
-          <div class="logout-wrap">
-            <button class="logout-btn" onclick="Profile.logout()">로그아웃</button>
-            <button class="delete-account-btn" onclick="Profile.deleteAllData()">회원 탈퇴 및 데이터 삭제</button>
-            <a class="privacy-link" href="./privacy.html">개인정보처리방침</a>
-          </div>
+          <button class="v2-quit" onclick="Profile.deleteAllData()">회원 탈퇴 및 데이터 삭제</button>
         </div>
       </div>
     `;
+  },
+
+  editProfile() {
+    const name = localStorage.getItem('bp_user_name') || '';
+    App.showModal('프로필 편집', `
+      <div style="font-size:14px; color:#475569; margin-bottom:8px;">닉네임</div>
+      <input type="text" id="prof-nickname" value="${U.esc(name)}" maxlength="20" placeholder="사용하실 닉네임" style="width:100%; box-sizing:border-box; height:50px; padding:0 14px; border-radius:12px; border:1px solid #e2e8f0; background:#f8fafc; font-size:16px;">
+      <button class="v2-btn-navy" style="margin-top:14px;" onclick="Profile.saveNickname(U.$('#prof-nickname').value); App.closeModal(); Profile.render();">저장</button>`);
+  },
+
+  pickPrep() {
+    const cur = (() => { const v = parseInt(localStorage.getItem('bp_last_prep'), 10); return v > 0 ? v : 30; })();
+    App.showModal('기본 준비 시간', `
+      <div style="font-size:14px; color:#475569; margin-bottom:12px;">새 라운딩을 등록할 때 이 시간으로 시작해요.</div>
+      <div class="v2-opts c3">${[20, 30, 40, 60, 90, 120].map(t => `<button class="${t === cur ? 'on' : ''}" onclick="Profile.setPrep(${t})">${t}분</button>`).join('')}</div>`);
+  },
+
+  setPrep(t) {
+    try { localStorage.setItem('bp_last_prep', String(t)); } catch (e) {}
+    App.closeModal(); U.toast(`기본 준비 시간을 ${t}분으로 바꿨어요.`); this.render();
+  },
+
+  /** 아이폰 앱이 실제로 예약한 알람 상태 한 줄 (앱에서 예약을 마친 뒤에만) */
+  alarmStatusText() {
+    const s = window.__bpAlarmSync;
+    if (!s) return '';
+    if (s.denied) return '알림이 꺼져 있어 알람이 울리지 않아요';
+    if (s.failed) return '알람 예약에 실패했어요 · 앱을 다시 열어 주세요';
+    if (!s.n) return '예약된 알람 없음';
+    const d = new Date(s.first), dow = '일월화수목금토'[d.getDay()];
+    const h = d.getHours(), ap = h < 12 ? '오전' : '오후', h12 = h % 12 || 12;
+    return `예약된 알람 ${s.n}개 · 가장 가까운 알람 ${d.getMonth() + 1}/${d.getDate()}(${dow}) ${ap} ${h12}:${String(d.getMinutes()).padStart(2, '0')}`;
+  },
+
+  _fmtWhen(t) {
+    const d = new Date(t), dow = '일월화수목금토'[d.getDay()];
+    const h = d.getHours(), ap = h < 12 ? '오전' : '오후', h12 = h % 12 || 12;
+    return `${d.getMonth() + 1}/${d.getDate()}(${dow}) ${ap} ${h12}:${String(d.getMinutes()).padStart(2, '0')}`;
+  },
+
+  /** 알람 소리 줄: 아이폰 앱에서 예약 결과가 있으면 가까운 알람 목록 창, 아니면 소리 미리 듣기 */
+  openAlarm() {
+    const s = window.__bpAlarmSync;
+    if (!s) return this.previewAlarm();
+    const strip = v => U.esc(String(v || '').replace(/^[^\p{L}\p{N}]+/u, ''));
+    let body;
+    if (s.denied) {
+      body = `<p class="al-sheet-warn">아이폰 설정에서 버디플래너 알림이 꺼져 있어 알람이 울리지 않아요.</p>
+        <button class="btn-primary" style="width:100%;margin-bottom:8px;" onclick="Profile.openNotifSettings()">알림 설정 열기</button>
+        <p class="al-sheet-hint">설정 › 버디플래너 › 알림 › 알림 허용을 켜 주세요.</p>`;
+    } else if (s.failed) {
+      body = `<p class="al-sheet-warn">알람 예약에 실패했어요. 앱을 완전히 닫았다가 다시 열면 다시 예약해요.</p>`;
+    } else if (!s.n || !(s.next || []).length) {
+      body = `<p class="al-sheet-hint">예약된 알람이 없어요. 라운딩을 등록하면 준비·출발 시각에 맞춰 알람이 예약돼요.</p>`;
+    } else {
+      body = `<ul class="al-sheet-list">${s.next.map(a => `<li><b>${this._fmtWhen(a.t)}</b><span>${strip(a.title)}</span><small>${U.esc(a.body || '')}</small></li>`).join('')}</ul>
+        <p class="al-sheet-hint">예약된 알람 ${s.n}개 중 가까운 ${s.next.length}개예요. 놓치면 1·2분 뒤 한 번씩 더 울려요.</p>`;
+    }
+    App.showModal('예약된 알람', `<div class="al-sheet">${body}
+      <button class="btn-ghost" style="width:100%;margin-top:4px;" onclick="App.closeModal();Profile.previewAlarm()">알람 소리 미리 듣기</button></div>`);
+  },
+
+  openNotifSettings() {
+    App.closeModal();
+    if (window.NativeApp && NativeApp.openNotifSettings) NativeApp.openNotifSettings();
+    else U.toast('휴대폰 설정 › 버디플래너 › 알림에서 켜 주세요');
+  },
+
+  previewAlarm() {
+    try { Timeline.initAudioContext(); Timeline.playAlarmSound('출발 시간이 되면 이 소리로 알려 드려요.', '🔔 버디 알람 미리 듣기', null, { preview: true }); }
+    catch (e) { U.toast('알람 소리를 재생하지 못했어요.'); }
+  },
+
+  /** 클라우드 백업 스위치: 로그인돼 있으면 지금 동기화, 아니면 로그인 안내 */
+  cloudSwitch() {
+    if (typeof Cloud === 'undefined') return;
+    if (Cloud.isSignedIn()) { this.syncNow(); return; }
+    if (App.offerCloudConnect) { try { localStorage.removeItem('bp_cloud_offer_day'); } catch (e) {} App.offerCloudConnect(); }
   },
 
   async watchAd() {
@@ -175,6 +198,7 @@ const Profile = {
     if (window.Capacitor && window.Capacitor.isNativePlatform() && window.Capacitor.Plugins.AdMob) {
       const AdMob = window.Capacitor.Plugins.AdMob;
       try {
+        try { await App._askTrackingOnce(AdMob); } catch (e) { }
         await AdMob.prepareRewardVideoAd({
           adId: App.ADMOB_REWARD_ID,
           isTesting: App.adsTestMode(),
@@ -215,11 +239,13 @@ const Profile = {
     localStorage.setItem('bp_font', font);
     const fontStr = font === 'Pretendard' ? "'Pretendard Variable', 'Pretendard', sans-serif" : `'${font}', sans-serif`;
     document.documentElement.style.setProperty('--font-sans', fontStr);
+    // 명조·둥근고딕은 글꼴 파일을 지금 받아와야 바로 바뀜 (예전엔 앱을 다시 켜야 적용됐음)
+    if (font !== 'Pretendard') App.loadExtraFonts();
     
     // Update UI active state
     const siblings = el.parentElement.querySelectorAll('.setting-opt-btn');
-    siblings.forEach(s => s.classList.remove('active'));
-    el.classList.add('active');
+    siblings.forEach(s => s.classList.remove('active', 'on'));
+    el.classList.add('active', 'on');
     
     U.toast(`글꼴이 '${this.fontMap[font]}'으로 변경되었습니다.`);
     U.haptic();
@@ -248,18 +274,19 @@ const Profile = {
     if (size === 'small') basePx = 14;
     if (size === 'large') basePx = 18;
     document.documentElement.style.fontSize = basePx + 'px';
+      document.documentElement.dataset.size = basePx >= 18 ? 'large' : basePx <= 14 ? 'small' : 'medium';   // 큰 글씨일 때 홈 카드 잘림 방지용
     
     // Update UI active state
     const siblings = el.parentElement.querySelectorAll('.setting-opt-btn');
-    siblings.forEach(s => s.classList.remove('active'));
-    el.classList.add('active');
+    siblings.forEach(s => s.classList.remove('active', 'on'));
+    el.classList.add('active', 'on');
 
     U.toast(`글자 크기가 '${this.sizeMap[size]}'로 변경되었습니다.`);
     U.haptic();
   },
 
   searchAndSaveAddress(type) {
-    const title = type === 'home' ? '🏠 집 주소 검색' : '🏢 회사 주소 검색';
+    const title = type === 'home' ? '집 주소 검색' : '회사 주소 검색';
     App.openAddressSearch(title, (selectedPlace) => {
       if (type === 'home') {
         State.userAddresses.home = selectedPlace;
@@ -290,12 +317,20 @@ const Profile = {
    */
   async deleteAllData() {
     const proNote = State.isPro
-      ? '\n\n※ PRO 구독은 자동으로 해지되지 않습니다. 구글 플레이 > 결제 및 정기 결제에서 직접 해지해 주세요.'
+      ? `\n\n※ PRO 구독은 자동으로 해지되지 않습니다. ${Billing.manageHint()}에서 직접 해지해 주세요.`
       : '';
     if (!confirm('회원 탈퇴 시 기기에 저장된 일정, 라운딩 기록, 사진, 포인트, 설정이 모두 삭제되며 복구할 수 없습니다.' + proNote + '\n\n계속하시겠습니까?')) return;
     if (!confirm('정말 모든 데이터를 삭제하고 탈퇴하시겠습니까?')) return;
 
     const provider = localStorage.getItem('bp_provider');
+
+    // 0-1) Apple 로 가입한 사람: Apple 확인을 한 번 더 받아 Apple 쪽 연결도 끊음 (서버 계정을 지우기 전에)
+    if (provider === 'apple' && typeof Login !== 'undefined' && Login.revokeApple && typeof Cloud !== 'undefined' && Cloud.isSignedIn()) {
+      U.toast('Apple 계정 연결을 끊으려면 확인해 주세요');
+      const r = await Login.revokeApple();
+      if (r === 'cancel') { U.toast('Apple 확인을 취소해서 탈퇴를 멈췄어요'); return; }
+      if (r === 'fail') console.warn('[Profile] Apple 연결 끊기 실패 — 탈퇴는 계속');
+    }
 
     // 0) 클라우드에 저장된 사진·데이터·계정 삭제 (실패하면 중단: 서버에 데이터가 남지 않게)
     if (typeof Cloud !== 'undefined' && Cloud.isSignedIn()) {
@@ -343,29 +378,35 @@ const Profile = {
   },
 
   async logout() {
-    if (confirm('정말 로그아웃 하시겠습니까?')) {
+    if (this._loggingOut) return;
+    const ok = await App.ask('로그아웃할까요?', '다시 로그인하면 일정과 기록을 그대로 불러와요.',
+      { ok: '로그아웃', cancel: '취소', busyText: '로그아웃 중…' });
+    if (!ok) return;
+    this._loggingOut = true;
+    try {
       const provider = localStorage.getItem('bp_provider');
 
       // 클라우드 사용 중: 남은 변경을 올린 뒤, 다음 로그인 계정과 섞이지 않게 기기 데이터를 정리
       if (typeof Cloud !== 'undefined' && Cloud.isSignedIn()) {
-        try { await Cloud.push(); } catch (e) { /* 오프라인 등 */ }
-        if (Cloud.pendingCount() > 0 &&
-            !confirm('아직 서버에 저장되지 않은 변경이 있어요. 지금 로그아웃하면 이 변경은 사라집니다. 그래도 로그아웃할까요?')) {
-          return;
+        // 네트워크가 느려도 최대 3초만 기다림
+        try { await Promise.race([Cloud.push(), new Promise(r => setTimeout(r, 3000))]); } catch (e) { /* 오프라인 등 */ }
+        if (Cloud.pendingCount() > 0) {
+          const go = await App.ask('저장 안 된 변경이 있어요',
+            '아직 서버에 올라가지 않은 변경이 있어요.<br>지금 로그아웃하면 이 변경은 사라져요.',
+            { ok: '그래도 로그아웃', cancel: '취소', busyText: '로그아웃 중…' });
+          if (!go) return;
         }
         await Cloud.signOut();
         Cloud.clearLocalData();
         if (typeof Billing !== 'undefined') Billing.unlinkCloudUser();
         State.schedules = [];
       }
-      
+
       // 카카오 로그아웃 처리
       if (provider === 'kakao' && typeof Kakao !== 'undefined' && Kakao.Auth) {
-        Kakao.Auth.logout(() => {
-          console.log('카카오 세션 만료');
-        });
+        try { Kakao.Auth.logout(() => console.log('카카오 세션 만료')); } catch (e) { /* SDK 미초기화 */ }
       }
-      
+
       // 구글 로그아웃 처리 (앱: 네이티브 계정 선택 상태 초기화 / 웹: 자동 로그인 해제)
       if (provider === 'google') {
         const isNative = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
@@ -380,9 +421,16 @@ const Profile = {
       localStorage.removeItem('bp_provider');
       localStorage.removeItem('bp_user_name');
       localStorage.removeItem('bp_user_email');
-      
+      // 단체 라운딩 목록(홈 '등록 안내' 카드용)도 지워서 다음 계정 홈에 앞 사람 단체 라운딩이 뜨지 않게
+      localStorage.removeItem('bp_ge_list');
+      if (typeof Group !== 'undefined') Group.list = [];
+
       U.toast('로그아웃 되었습니다.');
       App.navigate('login');
+    } finally {
+      this._loggingOut = false;
+      document.querySelectorAll('#app-modal').forEach(bg => { delete bg.dataset.busy; });
+      App.closeModal();
     }
   },
 
@@ -398,10 +446,17 @@ const Profile = {
     App.navigate('admin');
   },
 
+  /** 백업·불러오기에서 빼는 값: 로그인·동기화 상태·구독 캐시·기기별 알람 예약 (다른 기기·계정을 덮어쓰지 않게) */
+  _skipBackupKey(key) {
+    return /session|token/i.test(key) || /^bp_sync_/.test(key) || /^sb-/.test(key)
+      || ['bp_pro_cache', 'bp_cloud_session', 'bp_logged_in', 'bp_ios_ack_at', 'bp_ios_snooze'].includes(key);
+  },
+
   exportData() {
     const data = {};
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
+      if (this._skipBackupKey(key)) continue;   // 로그인·동기화·구독 정보는 백업 파일에 넣지 않음
       data[key] = localStorage.getItem(key);
     }
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
@@ -424,10 +479,15 @@ const Profile = {
       const file = e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = (ev) => {
+      reader.onload = async (ev) => {
         try {
           const data = JSON.parse(ev.target.result);
+          if (!data || typeof data !== 'object') throw new Error('bad');
+          const ok = await App.ask('데이터를 불러올까요?', '지금 기기의 일정·기록이 이 파일 내용으로 바뀌어요. 되돌릴 수 없어요.', { ok: '불러오기' });
+          if (!ok) return;
           for (const key in data) {
+            if (this._skipBackupKey(key) || !/^bp_|^buddy/.test(key)) continue;   // 버디플래너 값만, 로그인·동기화 값은 빼고
+            if (typeof data[key] !== 'string') continue;
             localStorage.setItem(key, data[key]);
           }
           U.toast('데이터가 성공적으로 복원되었습니다.');

@@ -144,6 +144,7 @@ img { max-width: 100%; display: block; }
 /* ── Utilities ── */
 .sr-only { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0; }
 .truncate { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nowrap { white-space:nowrap; }
 
 ::-webkit-scrollbar { width:3px; }
 ::-webkit-scrollbar-track { background:transparent; }
@@ -158,7 +159,9 @@ img { max-width: 100%; display: block; }
   transform: translateX(-50%);
   width: 100%;
   max-width: var(--app-w);
-  height: calc(var(--nav-h) + var(--safe-bottom));
+  /* 아이폰 홈 표시줄 여백을 20px 줄여 메뉴를 아래로 (광고 배너도 같이 내려감) */
+  --nav-safe: max(calc(var(--safe-bottom) - 20px), 0px);
+  height: calc(var(--nav-h) + var(--nav-safe));
   background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
@@ -166,7 +169,7 @@ img { max-width: 100%; display: block; }
   display: flex;
   justify-content: space-around;
   align-items: center;
-  padding-bottom: var(--safe-bottom);
+  padding-bottom: var(--nav-safe);
   z-index: var(--z-sticky);
 }
 .gnb-item {
@@ -193,7 +196,7 @@ img { max-width: 100%; display: block; }
   filter: drop-shadow(var(--glow-accent));
 }
 .gnb-item .nav-label {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: var(--fw-medium);
 }
 
@@ -204,3 +207,5 @@ body.ad-visible .screen.active::after {
   flex: none;
   height: 72px;
 }
+/* 앱(AdMob): 광고가 'AI' 버튼 위로 올라간 만큼 여백도 늘림 */
+body.has-admob.ad-visible .screen.active::after { height: calc(var(--admob-h, 123px) - 30px); }

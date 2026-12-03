@@ -196,6 +196,13 @@
 .ob-footer {
   margin-top: auto;
   padding: var(--sp-5) 0;
+  /* 작은 화면에서도 '설정 완료 및 시작하기'가 늘 보이게 아래에 붙여 둠 */
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--bg-app);
+  padding-bottom: calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
+  margin-bottom: -20px;   /* 바깥 여백(20px)만큼 내려 버튼 아래가 비어 보이지 않게 */
 }
 .btn-primary {
   width: 100%;
@@ -213,3 +220,9 @@
 .btn-primary:active {
   transform: scale(0.98);
 }
+
+/* 온보딩: 출발지 안내 문구 + 부드러운 파스텔 아이콘 상자 */
+.ob-hint { font-size: 12.5px; color: var(--text-400); margin: -4px 0 10px; line-height: 1.45; word-break: keep-all; }
+.ob-addr-ic { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 26px; margin-bottom: 8px; box-shadow: inset 0 -2px 0 rgba(0,0,0,0.04), 0 2px 6px rgba(30,41,59,0.06); }
+.ob-addr-ic.home { background: #e8f1ff; }
+.ob-addr-ic.work { background: #f1ecff; }

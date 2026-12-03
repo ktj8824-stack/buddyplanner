@@ -188,7 +188,7 @@
   flex: 1;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 18px 16px 145px 16px;
+  padding: 18px 16px 157px 16px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -654,7 +654,7 @@
 /* ── Bottom Input Bar Wrap (Floating Pill) ── */
 .ai-input-bar-wrap {
   position: absolute;
-  bottom: calc(var(--nav-h) + 12px);
+  bottom: calc(var(--nav-h) + 24px); /* 가운데 버디 AI 버튼·PRO 표시와 겹치지 않게 */
   left: 50%;
   transform: translateX(-50%);
   width: calc(100% - 24px);
@@ -727,7 +727,7 @@
   flex: 1;
   border: none;
   background: transparent;
-  font-size: 14.5px;
+  font-size: 16px; /* 16px 미만이면 아이폰이 누를 때 화면을 확대함 */
   color: #0f172a;
   outline: none;
   padding: 6px 4px;
@@ -926,3 +926,7 @@
 .ai-text-input { min-width: 0; }
 .ai-input-bar .ai-mic-btn { width: 38px; height: 38px; flex: none; }
 .ai-send-btn { flex: none; }
+
+/* 음성: 받아쓰는 중 (서버 받아쓰기 대기) */
+.ai-mic-btn.busy { opacity: .55; pointer-events: none; }
+.ai-listening-overlay.busy .ai-wave-bar { animation-duration: 2.4s; opacity: .5; }

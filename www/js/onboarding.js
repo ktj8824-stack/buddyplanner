@@ -23,7 +23,7 @@ const Onboarding = {
 
         <div class="ob-section">
           <div class="ob-section-title" style="margin-bottom: 8px;">닉네임</div>
-          <input type="text" id="ob-nickname" class="form-input" placeholder="사용하실 닉네임을 입력하세요" style="width:100%; padding:10px 14px; border-radius:10px; border:1px solid var(--border-default); background:var(--bg-input); font-size:15px;" />
+          <input type="text" id="ob-nickname" class="form-input" placeholder="사용하실 닉네임을 입력하세요" style="width:100%; padding:10px 14px; border-radius:10px; border:1px solid var(--border-default); background:var(--bg-input); font-size:16px;" />
         </div>
 
         <div class="ob-section">
@@ -46,15 +46,16 @@ const Onboarding = {
 
         <div class="ob-section">
           <div class="ob-section-title">자주 출발하는 장소 등록</div>
+          <div class="ob-hint">집 주소를 넣으면 골프장까지 출발 시간을 자동으로 계산해요.</div>
           <div class="ob-input-group" style="display:flex; flex-direction:row; gap:8px;">
             <div class="setting-item" style="flex:1; min-width:0; cursor:pointer; background:var(--bg-input); padding:16px 8px; border-radius:10px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;" onclick="Onboarding.searchAddress('home')">
-              <span class="address-icon" style="font-size:24px; margin-bottom:8px;">🏠</span>
+              <span class="address-icon ob-addr-ic home">${U.ico('home', 22)}</span>
               <div id="ob-home-container" style="width:100%; overflow:hidden;">
                 <div style="font-size:14px; color:var(--text-400); font-weight:600;">집 주소 검색</div>
               </div>
             </div>
             <div class="setting-item" style="flex:1; min-width:0; cursor:pointer; background:var(--bg-input); padding:16px 8px; border-radius:10px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;" onclick="Onboarding.searchAddress('work')">
-              <span class="address-icon" style="font-size:24px; margin-bottom:8px;">🏢</span>
+              <span class="address-icon ob-addr-ic work">${U.ico('office', 22)}</span>
               <div id="ob-office-container" style="width:100%; overflow:hidden;">
                 <div style="font-size:14px; color:var(--text-400); font-weight:600;">회사 주소 검색</div>
               </div>
@@ -97,6 +98,7 @@ const Onboarding = {
     // Live preview
     const fontStr = font === 'Pretendard' ? "'Pretendard Variable', 'Pretendard', sans-serif" : `'${font}', sans-serif`;
     document.documentElement.style.setProperty('--font-sans', fontStr);
+    if (font !== 'Pretendard' && typeof App !== 'undefined') App.loadExtraFonts();
     U.haptic();
   },
 
@@ -110,11 +112,12 @@ const Onboarding = {
     if (size === 'small') basePx = 14;
     if (size === 'large') basePx = 18;
     document.documentElement.style.fontSize = basePx + 'px';
+      document.documentElement.dataset.size = basePx >= 18 ? 'large' : basePx <= 14 ? 'small' : 'medium';   // 큰 글씨일 때 홈 카드 잘림 방지용
     U.haptic();
   },
 
   searchAddress(type) {
-    const title = type === 'home' ? '🏠 집 주소 검색' : '🏢 회사 주소 검색';
+    const title = type === 'home' ? '집 주소 검색' : '회사 주소 검색';
     App.openAddressSearch(title, (selectedPlace) => {
       if (type === 'home') {
         this.homeObj = selectedPlace;
@@ -155,10 +158,7 @@ const Onboarding = {
       localStorage.setItem('bp_office', JSON.stringify(this.officeObj));
     }
     
-    U.toast('✅ 설정이 완료되었습니다!');
-    
-    setTimeout(() => {
-      App.navigate('home');
-    }, 400);
+    // 완료 안내 토스트는 홈 제목을 가려서 빼고 바로 홈으로
+    App.navigate('home');
   }
 };

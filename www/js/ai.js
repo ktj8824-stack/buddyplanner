@@ -31,6 +31,7 @@ const AI = {
     const lock = (typeof AIAgent !== 'undefined') ? AIAgent.lockState() : null;
     bar.style.display = lock ? 'none' : '';
     slot.innerHTML = lock ? AIAgent.lockPanelHTML(lock) : '';
+    if (lock === 'pro') AIAgent.checkServerAccess();
   },
 
   /** 스코어카드 사진 첨부 */
@@ -98,7 +99,7 @@ const AI = {
               <div class="ai-wave-bar"></div>
               <div class="ai-wave-bar"></div>
             </div>
-            <span style="font-size:12.5px;letter-spacing:-0.2px;">음성을 듣고 있습니다... 말씀해 주세요</span>
+            <span id="ai-listening-text" style="font-size:12.5px;letter-spacing:-0.2px;">듣고 있어요 · 말을 마치면 자동으로 멈춰요</span>
           </div>
           <button onclick="AI.stopListening()" style="background:none;border:none;color:#94a3b8;font-size:11.5px;cursor:pointer;text-decoration:underline;">취소</button>
         </div>
@@ -145,7 +146,7 @@ const AI = {
           id: 'welcome',
           sender: 'bot',
           time: this.formatCurrentTime(),
-          text: `안녕하세요, ${this.userName()}님! 🏌️‍♂️<br>골프 전문 <strong>버디 AI 비서</strong>입니다.<br><br>편하게 말씀해 주세요. <strong>라운딩 일정 등록</strong>, <strong>스코어카드 사진으로 기록</strong>(📷 버튼), <strong>골프장 주변 맛집 추천</strong>, 골프 룰과 스윙 고민까지 도와드릴게요.`,
+          text: `안녕하세요, ${this.userName()}님!<br>골프 전문 <strong>버디 AI 비서</strong>입니다.<br><br>편하게 말씀해 주세요. <strong>라운딩 일정 등록</strong>, <strong>스코어카드 사진으로 기록</strong>(카메라 버튼), <strong>골프장 주변 맛집 추천</strong>, 골프 룰과 스윙 고민까지 도와드릴게요.`,
           showChips: true
         }
       ];
@@ -195,7 +196,7 @@ const AI = {
 
     if (msg.sender === 'bot') {
       row.innerHTML = `
-        <div class="ai-msg-avatar">⛳</div>
+        <div class="ai-msg-avatar">${U.ico('flag', 18)}</div>
         <div style="display:flex;flex-direction:column;max-width:calc(100% - 44px);width:100%;">
           <div class="ai-msg-bubble">
             ${msg.text}
@@ -212,7 +213,7 @@ const AI = {
       row.innerHTML = `
         <div style="display:flex;flex-direction:column;align-items:flex-end;">
           ${msg.image ? `<img class="ai-msg-photo" src="${msg.image}" alt="첨부한 사진" />` : ''}
-          ${msg.hadImage && !msg.image ? '<div class="ai-msg-photo-note">📷 사진</div>' : ''}
+          ${msg.hadImage && !msg.image ? `<div class="ai-msg-photo-note">${U.ico('camera', 14)} 사진</div>` : ''}
           ${msg.text ? `<div class="ai-msg-bubble">${this.escapeHTML(msg.text)}</div>` : ''}
           <span class="ai-msg-time">${msg.time}</span>
         </div>
@@ -227,33 +228,33 @@ const AI = {
     return `
       <div class="ai-quick-chips-wrap">
         <div class="ai-chips-label">
-          <span>💡</span>
+          <span style="display:flex;">${U.ico('bulb', 15)}</span>
           <span>추천 빠른 실행 (탭해서 바로 요청)</span>
         </div>
         <div class="ai-quick-chips">
           <button class="ai-chip-btn" onclick="AI.handleChipClick('이번 주 토요일 7시 남서울CC 4명 일정 잡아줘')">
-            ⛳ 이번 주 토요일 7시 남서울CC 일정 등록
+            ${U.ico('cal', 15)} 이번 주 토요일 7시 남서울CC 일정 등록
           </button>
           <button class="ai-chip-btn" onclick="AI.handleChipClick('다음 라운딩 끝나고 동반자들이랑 고기 먹을 맛집 추천해줘')">
-            🍽️ 라운딩 후 맛집 추천
+            ${U.ico('meal', 15)} 라운딩 후 맛집 추천
           </button>
           <button class="ai-chip-btn" onclick="AI.pickPhoto()">
-            📷 스코어카드 사진으로 기록
+            ${U.ico('camera', 15)} 스코어카드 사진으로 기록
           </button>
           <button class="ai-chip-btn" onclick="AI.handleChipClick('내 라운딩 일정 확인하고 날씨 알려줘')">
-            🌤️ 다가오는 라운딩 날씨 확인
+            ${U.ico('cloud', 15)} 다가오는 라운딩 날씨 확인
           </button>
           <button class="ai-chip-btn" onclick="AI.handleChipClick('빨간 말뚝(페널티 구역) 드롭 방법과 벌타 알려줘')">
-            🚩 빨간 말뚝 페널티 룰
+            ${U.ico('flag', 15)} 빨간 말뚝 페널티 룰
           </button>
           <button class="ai-chip-btn" onclick="AI.handleChipClick('OB(오비) 났을 때 처리 방법과 벌타')">
-            ⚪ OB 벌타 및 특설티 규정
+            ${U.ico('ball', 15)} OB 벌타 및 특설티 규정
           </button>
           <button class="ai-chip-btn" onclick="AI.handleChipClick('골프 라운딩 필수 에티켓 3가지 알려줘')">
-            🏌️ 벙커/디봇 골프 매너
+            ${U.ico('golfer', 15)} 벙커/디봇 골프 매너
           </button>
           <button class="ai-chip-btn" onclick="AI.handleChipClick('BuddyPlanner는 어떤 기능이 있어?')">
-            ❓ BuddyPlanner 스마트 기능
+            ${U.ico('bulb', 15)} BuddyPlanner 스마트 기능
           </button>
         </div>
       </div>
@@ -304,7 +305,7 @@ const AI = {
       <div class="ai-sched-card" id="sched-card-${msgId}">
         <div class="ai-sched-header">
           <div class="ai-sched-title-wrap">
-            <div class="ai-sched-title">⛳ ${sched.course.name}</div>
+            <div class="ai-sched-title">${U.ico('flag', 16)} ${sched.course.name}</div>
             <div class="ai-sched-subtitle">BURDY PLANNER ROUNDING PASS</div>
           </div>
           <div class="ai-sched-dday-badge">${dday}</div>
@@ -340,11 +341,11 @@ const AI = {
 
           <div class="ai-sched-subbar">
             <div class="ai-subbar-item">
-              <span>🚗</span>
+              <span style="display:flex;">${U.ico('car', 15)}</span>
               <span>${depText}</span>
             </div>
             <div class="ai-subbar-item" style="color:#059669;">
-              <span>🌤️</span>
+              <span style="display:flex;">${U.ico('cloud', 15)}</span>
               <span>22°C 쾌적</span>
             </div>
           </div>
@@ -370,7 +371,7 @@ const AI = {
       <div class="ai-weather-card">
         <div class="ai-weather-top">
           <div>
-            <div class="ai-weather-course">⛳ ${w.courseName}</div>
+            <div class="ai-weather-course">${U.ico('flag', 15)} ${w.courseName}</div>
             <div style="font-size:11.5px;color:#64748b;margin-top:2px;">${w.dateStr} 예보</div>
           </div>
           <div class="ai-weather-temp">${w.icon || '🌤️'} ${w.temp || '21°C'}</div>
@@ -386,7 +387,7 @@ const AI = {
           </div>
           <div>
             <div class="ai-weather-stat-label">라운딩 적합도</div>
-            <div class="ai-weather-stat-val" style="color:#059669;">최상 ⛳</div>
+            <div class="ai-weather-stat-val" style="color:#059669;">최상</div>
           </div>
         </div>
       </div>
@@ -428,6 +429,12 @@ const AI = {
 
   // Process user message & intelligent routing
   processUserMessage(text, image) {
+    // AI가 앞 질문에 답하는 중이면 보내지 않음 (두 번째 질문이 답 없이 남지 않게)
+    if (typeof AIAgent !== 'undefined' && AIAgent._sending && AIAgent.enabled && AIAgent.enabled()) {
+      U.toast('앞 질문에 답하는 중이에요. 잠시만 기다려 주세요.');
+      const inp = document.getElementById('ai-input'); if (inp && !inp.value && text) inp.value = text;
+      return;
+    }
     const userMsgId = 'u_' + Date.now();
     const userMsg = {
       id: userMsgId,
@@ -469,7 +476,7 @@ const AI = {
     row.className = 'ai-msg-row bot';
     row.id = 'ai-typing-row';
     row.innerHTML = `
-      <div class="ai-msg-avatar">⛳</div>
+      <div class="ai-msg-avatar">${U.ico('flag', 18)}</div>
       <div class="ai-msg-bubble ai-typing-indicator">
         <span class="ai-typing-dot"></span>
         <span class="ai-typing-dot"></span>
@@ -653,7 +660,7 @@ const AI = {
       const featReply = `💡 <strong>BuddyPlanner 핵심 스마트 기능 안내</strong><br><br>
 1. <strong>🎙️ 버디 AI 비서:</strong> 말이나 채팅으로 일정 자동 등록 & 골프 질의응답<br>
 2. <strong>🚗 역산 타임라인:</strong> 티오프 시간 기준 집 출발시간, 맛집 경유, 준비시간 자동 계산<br>
-3. <strong>🍲 라운딩 맛집 추천:</strong> 골프장 반경 캐디/골퍼 추천 조식 및 뒤풀이 맛집 안내<br>
+3. <strong>🍲 라운딩 맛집 추천:</strong> 골프장 주변 조식·뒤풀이 맛집 검색<br>
 4. <strong>📱 동반자 알림:</strong> 카카오톡 원클릭으로 티오프 일정 및 네비 링크 공유<br>
 5. <strong>📊 라운딩 스코어 기록:</strong> 스코어카드 및 라운딩 분석 관리`;
       this.addSimpleBotReply(botMsgId, featReply);
@@ -907,14 +914,14 @@ const AI = {
     const shareTitle = `[BuddyPlanner] ${s.course.name} 라운딩 일정 안내`;
     const shareDesc = `📅 일시: ${dateStr} ${s.teeOff} 티오프\n📍 장소: ${s.course.name} (${s.course.addr})\n🚗 준비시간 역산 타임라인을 확인해보세요!`;
 
-    if (typeof Kakao !== 'undefined' && Kakao.isInitialized && Kakao.isInitialized()) {
+    if (!U.isNativeApp() && typeof Kakao !== 'undefined' && Kakao.isInitialized && Kakao.isInitialized()) {
       try {
-        Kakao.Share.sendDefault({
+        if (!U.kakaoSend({
           objectType: 'feed',
           content: {
             title: shareTitle,
             description: shareDesc,
-            imageUrl: 'https://images.unsplash.com/photo-1587329310686-91414b8e3cb7?w=600&q=80',
+            imageUrl: 'https://buddyplanner.kr/img/share.jpg',
             link: {
               mobileWebUrl: window.location.href,
               webUrl: window.location.href
@@ -929,7 +936,7 @@ const AI = {
               }
             }
           ]
-        });
+        })) throw new Error('no kakao share');
         return;
       } catch (e) {
         console.warn('Kakao share fallback:', e);
@@ -950,103 +957,99 @@ const AI = {
     }
   },
 
-  // Voice Speech Recognition (STT)
+  /* ── 음성 입력 ──
+     1순위: 고음질 서버 받아쓰기 (js/voice-stt.js → voice-stt 서버, 골프장 이름 힌트)
+     2순위: 기기 받아쓰기 (웹 음성 인식) — 서버가 꺼졌거나 한도를 넘었을 때
+     두 방법 모두 받아쓴 글은 입력창에 먼저 넣고, 확인한 뒤 전송 */
+  /** 기기 받아쓰기 (웹 음성 인식) 준비 */
   initSpeechRecognition() {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      console.warn('SpeechRecognition API is not supported on this browser.');
-      return;
-    }
-
+    if (!SpeechRec) return;
     try {
       this.recognition = new SpeechRec();
-      this.recognition.continuous = false;
+      this.recognition.continuous = true;      // 잠깐 쉬어도 끊지 않음 (다시 누르면 끝)
       this.recognition.lang = 'ko-KR';
       this.recognition.interimResults = true;
-
-      this.recognition.onstart = () => {
-        this.isListening = true;
-        this.updateMicUI(true);
-      };
-
+      this.recognition.maxAlternatives = 1;
+      this.recognition.onstart = () => { this.isListening = true; this.updateMicUI(true); };
       this.recognition.onresult = (event) => {
-        let transcript = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          transcript += event.results[i][0].transcript;
-        }
+        let text = '';
+        for (let i = 0; i < event.results.length; i++) text += event.results[i][0].transcript;   // 처음부터 전부 이어 붙임
         const input = U.$('#ai-input');
-        if (input) input.value = transcript;
-
-        if (event.results[0].isFinal) {
-          this.stopListening();
-          if (transcript.trim()) {
-            this.sendFromInput();
-          }
-        }
+        if (input) input.value = text.replace(/\s+/g, ' ').trim();
+        clearTimeout(this._devSilence);
+        this._devSilence = setTimeout(() => this.stopListening(), 2500);   // 2.5초 조용하면 끝
       };
-
       this.recognition.onerror = (e) => {
-        console.warn('Speech recognition error:', e);
         this.stopListening();
-        if (e.error === 'not-allowed') {
-          if (typeof U !== 'undefined' && U.toast) {
-            U.toast('마이크 권한 허용이 필요합니다.');
-          }
-        }
+        if (e && e.error === 'not-allowed') U.toast('마이크 권한을 허용해 주세요. (설정 > 버디플래너 > 마이크)');
       };
-
-      this.recognition.onend = () => {
-        this.isListening = false;
-        this.updateMicUI(false);
-      };
-    } catch (e) {
-      console.error('Failed to init speech recognition:', e);
-    }
+      this.recognition.onend = () => { clearTimeout(this._devSilence); this.isListening = false; this.updateMicUI(false); this._focusInput(); };
+    } catch (e) { console.warn('speech init', e); }
   },
 
   toggleListening() {
-    if (this.isListening) {
-      this.stopListening();
-    } else {
-      this.startListening();
-    }
+    if (typeof ServerVoice !== 'undefined' && ServerVoice.active()) { ServerVoice.stop(); return; }
+    if (this.isListening) { this.stopListening(); return; }
+    this.startListening();
   },
 
-  startListening() {
-    if (!this.recognition) {
-      this.initSpeechRecognition();
-    }
-    if (!this.recognition) {
-      if (typeof U !== 'undefined' && U.toast) {
-        U.toast('현재 브라우저에서는 음성 인식을 지원하지 않습니다. 텍스트로 입력해 주세요!');
-      } else {
-        alert('음성 인식을 지원하지 않는 환경입니다.');
-      }
+  _voiceOpts() {
+    const { url, key } = Cloud.cfg();
+    return { url, anon: key, token: () => Cloud._freshToken(), app: 'buddy' };
+  },
+
+  async startListening() {
+    if (this._voiceBusy) return;
+    const sv = typeof ServerVoice !== 'undefined' && typeof Cloud !== 'undefined' && Cloud.session && Cloud.session();
+    if (sv && await ServerVoice.ready(this._voiceOpts())) {
+      ServerVoice.start(Object.assign(this._voiceOpts(), {
+        hints: this._hints(),
+        onState: s => { this._voiceBusy = s === 'busy'; this.isListening = s === 'listening'; this.updateMicUI(s === 'listening', s === 'busy'); },
+        onText: text => {
+          const input = U.$('#ai-input');
+          if (input) { input.value = (input.value.trim() ? input.value.trim() + ' ' : '') + text; this._focusInput(); }
+        },
+        onFail: (why, msg) => {
+          if (why === 'no_recorder') return this._startDevice();
+          if (msg) U.toast(msg);
+        }
+      }));
       return;
     }
+    this._startDevice();
+  },
 
-    try {
-      this.recognition.start();
-    } catch (e) {
-      console.warn('Recognition start error:', e);
-    }
+  _startDevice() {
+    if (!this.recognition) this.initSpeechRecognition();
+    if (!this.recognition) { U.toast('이 기기에서는 음성 입력을 쓸 수 없어요. 글자로 입력해 주세요.'); return; }
+    try { this.recognition.start(); } catch (e) { console.warn('recognition start', e); }
   },
 
   stopListening() {
-    if (this.recognition && this.isListening) {
-      try {
-        this.recognition.stop();
-      } catch (e) {}
-    }
+    if (typeof ServerVoice !== 'undefined' && ServerVoice.active()) { ServerVoice.cancel(); return; }
+    clearTimeout(this._devSilence);
+    if (this.recognition && this.isListening) { try { this.recognition.stop(); } catch (e) { } }
     this.isListening = false;
     this.updateMicUI(false);
   },
 
-  updateMicUI(listening) {
+  _focusInput() { const i = U.$('#ai-input'); if (i && i.value.trim()) { try { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } catch (e) { } } },
+
+  _hints() {
+    const names = [];
+    try { (State.schedules || []).slice(-30).forEach(s => { const n = s && s.course && s.course.name; if (n) names.push(n); }); } catch (e) { }
+    try { (typeof Group !== 'undefined' && Group.cachedList ? Group.cachedList() : []).forEach(g => { if (g && g.course) names.push(g.course); }); } catch (e) { }
+    return [...new Set(names)].slice(-25);
+  },
+
+  updateMicUI(listening, busy) {
     const btn = U.$('#ai-mic-btn');
     const overlay = U.$('#ai-listening-banner');
-    if (btn) btn.classList.toggle('listening', listening);
-    if (overlay) overlay.classList.toggle('active', listening);
+    const label = U.$('#ai-listening-text');
+    if (btn) { btn.classList.toggle('listening', !!listening); btn.classList.toggle('busy', !!busy); }
+    if (overlay) { overlay.classList.toggle('active', !!(listening || busy)); overlay.classList.toggle('busy', !!busy); }
+    if (label) label.textContent = busy ? '받아쓰는 중이에요…' : '듣고 있어요 · 말을 마치면 자동으로 멈춰요';
   },
 
   scrollToBottom() {

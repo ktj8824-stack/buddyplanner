@@ -43,6 +43,11 @@ const Login = {
             </svg>
             카카오 로그인
           </button>
+          ${this.appleEnabled() ? `
+          <button class="btn-social" onclick="Login.doAppleLogin()" style="margin:12px auto 0; width:300px; height:40px; border-radius:4px; padding:0; font-size:14px; font-weight:500; background:#000; color:#fff; border:none; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:none;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.48.83-.72 0-1.82-.81-3-.79-1.54.02-2.97.9-3.76 2.28-1.6 2.78-.41 6.9 1.15 9.16.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.78.74 2.99.72 1.24-.02 2.02-1.12 2.77-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.39-3.69zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.02.61-2.67 1.37-.59.68-1.1 1.76-.96 2.8 1.02.08 2.06-.52 2.69-1.28z"/></svg>
+            Apple로 로그인
+          </button>` : ''}
         </div>
       </div>
     `;
@@ -85,8 +90,13 @@ const Login = {
     if (this.isNative()) {
       const plugin = this.socialLoginPlugin();
       if (!plugin) { wrapper.style.display = 'none'; return; }
+      // 아이폰은 '아이폰용' 구글 클라이언트 ID가 따로 있어야 함 (없이 초기화하면 앱이 멈춤) → 없으면 버튼 숨김
+      const isIOS = window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'ios';
+      const iosId = (window.APP_CONFIG || {}).GOOGLE_IOS_CLIENT_ID || '';
+      if (isIOS && !iosId) { wrapper.style.display = 'none'; return; }
       if (!this._googleNativeReady) {
-        this._googleNativeReady = plugin.initialize({ google: { webClientId: this.GOOGLE_CLIENT_ID, mode: 'online' } })
+        const g = isIOS ? { iOSClientId: iosId, iOSServerClientId: this.GOOGLE_CLIENT_ID, mode: 'online' } : { webClientId: this.GOOGLE_CLIENT_ID, mode: 'online' };
+        this._googleNativeReady = plugin.initialize({ google: g })
           .catch(e => { console.error('Google native init err', e); this._googleNativeReady = null; throw e; });
       }
       wrapper.innerHTML = `
@@ -111,6 +121,67 @@ const Login = {
       google.accounts.id.renderButton(wrapper, { theme: 'outline', size: 'large', type: 'standard', width: 300 });
     };
     render();
+  },
+
+  /** 아이폰 앱에서만, 설정(APP_CONFIG.APPLE_LOGIN)을 켰을 때만 Apple 로그인 사용 */
+  appleEnabled() {
+    const isIOS = this.isNative() && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'ios';
+    return isIOS && !!(window.APP_CONFIG || {}).APPLE_LOGIN && !!this.socialLoginPlugin();
+  },
+
+  async doAppleLogin() {
+    const plugin = this.socialLoginPlugin();
+    if (!plugin) { U.toast('Apple 로그인을 사용할 수 없습니다.'); return; }
+    try {
+      if (!this._appleReady) {
+        this._appleReady = plugin.initialize({ apple: {} }).catch(e => { this._appleReady = null; throw e; });
+      }
+      await this._appleReady;
+      // 애플에는 해시한 nonce, 서버(Supabase)에는 원래 값을 보냄
+      const rawNonce = this.randomNonce();
+      const hashedNonce = await this.sha256Hex(rawNonce);
+      const res = await plugin.login({ provider: 'apple', options: { scopes: ['email', 'name'], nonce: hashedNonce } });
+      const r = (res && res.result) || {};
+      const idToken = r.idToken || (r.accessToken && r.accessToken.token) || '';
+      if (!idToken) throw new Error('no id token');
+      const claims = this.decodeJwt(idToken) || {};
+      const p = r.profile || {};
+      const name = [p.familyName, p.givenName].filter(Boolean).join('') || p.name || 'Apple 유저';
+      this.finishLogin('apple', { name, email: p.email || claims.email || '' }, { idToken, nonce: rawNonce });
+    } catch (e) {
+      const msg = String((e && (e.message || e.code)) || e || '');
+      console.error('Apple login err:', e);
+      if (/cancel|1001/i.test(msg)) { U.toast('Apple 로그인을 취소했습니다.'); return; }
+      U.toast('Apple 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+    }
+  },
+
+  /**
+   * 회원 탈퇴 때: Apple 확인을 한 번 더 받아 Apple 쪽 연결을 끊음 (애플 심사 지침 5.1.1(v))
+   * 반환: 'ok' 끊음 / 'cancel' 사용자가 취소 / 'fail' 끊지 못함(서버 미설정·오류 — 탈퇴는 계속)
+   */
+  async revokeApple() {
+    const plugin = this.socialLoginPlugin();
+    if (!plugin || typeof Cloud === 'undefined') return 'fail';
+    let code = '';
+    try {
+      if (!this._appleReady) this._appleReady = plugin.initialize({ apple: {} }).catch(e => { this._appleReady = null; throw e; });
+      await this._appleReady;
+      const res = await plugin.login({ provider: 'apple', options: { scopes: [] } });
+      const r = (res && res.result) || {};
+      // 기본(예전) 방식에서는 accessToken 자리에 authorization code 가 들어옴
+      code = r.authorizationCode || (r.accessToken && r.accessToken.token) || '';
+    } catch (e) {
+      const msg = String((e && (e.message || e.code)) || e || '');
+      if (/cancel|1001/i.test(msg)) return 'cancel';
+      console.warn('Apple revoke login', e);
+      return 'fail';
+    }
+    if (!code) return 'fail';
+    try {
+      await Cloud._api('functions/v1/apple-revoke', { method: 'POST', body: { code } });
+      return 'ok';
+    } catch (e) { console.warn('apple-revoke', e); return 'fail'; }
   },
 
   async doGoogleLoginNative() {
@@ -168,8 +239,7 @@ const Login = {
     U.toast('카카오 로그인을 시도합니다...');
     
     if (this.KAKAO_JS_KEY === 'YOUR_KAKAO_JS_KEY') {
-      U.toast('⚠️ 카카오 API 키가 설정되지 않았습니다. (임시 로그인 처리)');
-      this.finishLogin('kakao', { name: '카카오 유저', email: 'kakao@example.com' });
+      U.toast('카카오 로그인 설정이 아직 안 돼 있어요. 잠시 후 다시 시도해 주세요.');
       return;
     }
 
@@ -189,24 +259,14 @@ const Login = {
       if (window.Capacitor.Plugins.CapacitorKakaoLogin) {
         window.Capacitor.Plugins.CapacitorKakaoLogin.login()
           .then(res => {
-            // 네이티브 로그인 성공 시 발급받은 토큰을 JS SDK에 세팅
-            if (typeof Kakao !== 'undefined' && Kakao.isInitialized()) {
-              Kakao.Auth.setAccessToken(res.accessToken);
-              Kakao.API.request({
-                url: '/v2/user/me',
-                success: (profileRes) => {
-                  const name = profileRes.properties && profileRes.properties.nickname ? profileRes.properties.nickname : '카카오 유저';
-                  const email = profileRes.kakao_account && profileRes.kakao_account.email ? profileRes.kakao_account.email : '';
-                  this.finishLogin('kakao', { name, email }, { idToken: res.idToken });
-                },
-                fail: (err) => {
-                  console.error('프로필 조회 실패:', err);
-                  this.finishLogin('kakao', { name: '카카오 유저', email: '' }, { idToken: res.idToken });
-                }
-              });
-            } else {
-              this.finishLogin('kakao', { name: '카카오 유저', email: '' }, { idToken: res.idToken });
-            }
+            // 카카오 인증은 끝남 → 이름·이메일은 ID 토큰에서 바로 꺼냄
+            // (예전처럼 카카오 JS SDK로 프로필을 다시 묻지 않음: 앱 안(아이폰)에서는 그 요청이 응답 없이 멈출 수 있음)
+            U.toast('카카오 인증 완료. 로그인하는 중...');
+            const p = (res && res.idToken && this.decodeJwt(res.idToken)) || {};
+            const name = p.nickname || p.name || '카카오 유저';
+            const email = p.email || '';
+            if (!res || !res.idToken) console.warn('[Login] 카카오 ID 토큰이 없어요 (OpenID Connect 설정 확인)');
+            this.finishLogin('kakao', { name, email }, { idToken: res && res.idToken });
           })
           .catch(err => {
             console.error('Kakao login err:', err);
@@ -294,7 +354,7 @@ const Login = {
       U.toast('☁️ 내 데이터를 불러오는 중...');
       try {
         if (cloud.idToken) await Cloud.signInWithIdToken(provider, cloud.idToken, cloud.nonce);
-        if (typeof Billing !== 'undefined') Billing.linkCloudUser();
+        if (typeof Billing !== 'undefined') Billing.onSignedIn();
         await Cloud.sync();
         if (typeof State !== 'undefined') State.loadSchedules();
         if (typeof App !== 'undefined') App.loadPreferences();
@@ -303,9 +363,24 @@ const Login = {
         U.toast('클라우드에 연결하지 못했어요. 이 기기에만 저장되며, 연결되면 자동으로 동기화돼요.', 3500);
       }
     }
-
-    const name = localStorage.getItem('bp_user_name') || user.name;
-    U.toast(`✅ ${U.esc(name)}님 환영합니다!`);
+    // 로그인했으니 단체 일정 알람 잠금이 풀림 → 알람을 다시 걸고 '알람 꺼짐' 전날 밤 안내는 지움
+    try {
+      if (typeof Timeline !== 'undefined' && Timeline.autoScheduleAllAlarms) {
+        Timeline.autoScheduleAllAlarms();
+        // 며칠 뒤 단체 일정도 폰 알람을 바로 걸어 둠 (autoScheduleAllAlarms 는 오늘·내일만)
+        const now = Date.now();
+        (State.schedules || []).forEach((s, i) => {
+          if (!s || !s.groupCode || !s.groupLogin || s.alarmOff || Timeline.groupAlarmLocked(s)) return;
+          if (!s.timeline || !s.timeline.prepStart || State.tlAt(s, s.timeline.prepStart).getTime() <= now) return;
+          Timeline.schedIdx = i; Timeline.scheduleTimelineAlarms();
+        });
+        // 홈 '알람이 꺼져 있어요 · 로그인'으로 들어온 경우: 켜진 알람을 한 줄로 확인시켜 줌 (11-19 점검 B10b)
+        const next = (State.schedules || []).filter(s => s && s.groupCode && s.groupLogin && !s.alarmOff && !Timeline.groupAlarmLocked(s)
+          && s.timeline && s.timeline.prepStart && State.tlAt(s, s.timeline.prepStart).getTime() > now)
+          .sort((a, b) => State.tlAt(a, a.timeline.prepStart) - State.tlAt(b, b.timeline.prepStart))[0];
+        if (next) setTimeout(() => U.toast(`⏰ 단체 라운딩 알람이 켜졌어요 · ${U.fmtDateShort(next.date)} ${next.timeline.prepStart} 준비 · ${next.timeline.homeDepart || '--:--'} 출발`, 4000), 1200);
+      }
+    } catch (e) { }
 
     const hasOnboarded = localStorage.getItem('bp_onboarded') === 'true';
     App.navigate(hasOnboarded ? 'home' : 'onboarding');

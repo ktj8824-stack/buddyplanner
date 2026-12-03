@@ -3,9 +3,43 @@
    ========================================= */
 
 const App = {
-  screens: ['home','calendar','register','timeline','restaurant','splash','onboarding','profile','upgrade','record','community','login','market','admin','insurance','event','raffle','ai','group'],
+  screens: ['home','calendar','register','timeline','restaurant','splash','onboarding','profile','upgrade','record','community','login','market','admin','raffle','ai','group'],
+
+  /**
+   * 아이폰 키보드: 키보드가 올라오면 보이는 영역이 줄어드는데, 가운데 뜨는 창은 그대로라
+   * 입력칸이 화면 위로 밀려 사라짐 → 창을 '보이는 영역'에 맞춤
+   */
+  _fitKeyboard() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const kb = (window.innerHeight - vv.height) > 120;   // 키보드가 올라온 상태
+    document.querySelectorAll('.modal-bg').forEach(bg => {
+      if (kb) {
+        bg.classList.add('kb');
+        bg.style.top = vv.offsetTop + 'px';
+        bg.style.height = vv.height + 'px';
+        bg.style.bottom = 'auto';
+      } else if (bg.classList.contains('kb')) {
+        bg.classList.remove('kb');
+        bg.style.top = ''; bg.style.height = ''; bg.style.bottom = '';
+      }
+    });
+  },
 
   init() {
+    if (window.visualViewport) {
+      const fit = () => this._fitKeyboard();
+      window.visualViewport.addEventListener('resize', fit);
+      window.visualViewport.addEventListener('scroll', fit);
+    }
+    // 아이폰: 키보드가 내려간 뒤 문서가 밀린 채 남으면 하단 메뉴가 떠 보임 → 제자리로
+    document.addEventListener('focusout', () => {
+      setTimeout(() => {
+        const a = document.activeElement;
+        if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+        if (window.scrollY || document.documentElement.scrollTop) window.scrollTo(0, 0);
+      }, 120);
+    });
     // 클라우드 동기화 준비 (설정이 없으면 아무 동작 안 함). 웹 카카오 로그인에서 돌아온 경우 그 정보를 받음
     const cloudRedirect = (typeof Cloud !== 'undefined') ? Cloud.init() : null;
 
@@ -14,6 +48,8 @@ const App = {
     this.loadPreferences();
     // PRO 여부를 먼저 복원해야 PRO 회원에게 광고가 뜨지 않음
     Billing.loadCachedStatus();
+    document.body.classList.toggle('is-pro', !!State.isPro);
+    document.body.classList.toggle('is-promo', !State.isPro && typeof Billing !== 'undefined' && Billing.promoActive());   // 무료 기간: PRO 표시를 '무료'로
     this.renderNav();
     this.renderAdBanner();
     this.initRewardedAd();
@@ -22,6 +58,7 @@ const App = {
     const hasOnboarded = localStorage.getItem('bp_onboarded') === 'true';
     // 구글 플레이 결제(RevenueCat)로 실제 구독 상태 확인 (비동기)
     Billing.init();
+    if (typeof Upgrade !== 'undefined' && !Billing.isNative()) setTimeout(() => Upgrade.handleReturn(), 600);   // 웹 결제(토스)에서 돌아온 경우
 
     // Automatically schedule alarms for today's events in the background
     Timeline.autoScheduleAllAlarms();
@@ -75,17 +112,22 @@ const App = {
     }
   },
 
+  /** 명조·둥근고딕 글꼴 파일 받아오기 (한 번만) */
+  loadExtraFonts() {
+    if (document.getElementById('bp-extra-fonts')) return;
+    const link = document.createElement('link');
+    link.id = 'bp-extra-fonts';
+    link.href = 'https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Nanum+Myeongjo:wght@400;700&display=swap';
+    link.rel = 'stylesheet';
+    document.head.appendChild(link);
+  },
+
   loadPreferences() {
     const font = localStorage.getItem('bp_font');
     if (font) {
       const fontStr = font === 'Pretendard' ? "'Pretendard Variable', 'Pretendard', sans-serif" : `'${font}', sans-serif`;
       document.documentElement.style.setProperty('--font-sans', fontStr);
-      if (font !== 'Pretendard') {
-        const link = document.createElement('link');
-        link.href = 'https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Nanum+Myeongjo:wght@400;700&display=swap';
-        link.rel = 'stylesheet';
-        document.head.appendChild(link);
-      }
+      if (font !== 'Pretendard') this.loadExtraFonts();
     }
     const size = localStorage.getItem('bp_size');
     if (size) {
@@ -93,6 +135,7 @@ const App = {
       if (size === 'small') basePx = 14;
       if (size === 'large') basePx = 18;
       document.documentElement.style.fontSize = basePx + 'px';
+      document.documentElement.dataset.size = basePx >= 18 ? 'large' : basePx <= 14 ? 'small' : 'medium';   // 큰 글씨일 때 홈 카드 잘림 방지용
     }
     const home = localStorage.getItem('bp_home');
     const office = localStorage.getItem('bp_office');
@@ -109,7 +152,11 @@ const App = {
 
   navigate(name) {
     if (!this.screens.includes(name)) return;
+    if (typeof AutoNav !== 'undefined' && AutoNav.closeGuide) AutoNav.closeGuide(true);   // 자동 길안내 가이드가 떠 있으면 닫고 이동
+    if (State.screen && State.screen !== name) this.prevScreen = State.screen;
     if (name === 'community' && !this.COMMUNITY_OPEN) { U.toast('커뮤니티는 곧 오픈해요!'); return; }
+    // 일정 수정 중 다른 화면으로 나가면 수정 상태를 끝냄 (다음 '일정등록'이 새 일정으로 열리게)
+    if (name !== 'register' && typeof Register !== 'undefined') Register.editIdx = null;
     this.screens.forEach(s => { const el=U.$(`#screen-${s}`); if(el)el.classList.remove('active'); });
     let target = U.$(`#screen-${name}`);
     if (!target) {
@@ -135,8 +182,6 @@ const App = {
         case 'login': Login.init(); break;
         case 'market': Market.init(); break;
         case 'admin': Admin.init(); break;
-        case 'insurance': Insurance.init(); break;
-        case 'event': EventPage.init(); break;
         case 'raffle': Raffle.init(); break;
         case 'ai': AI.init(); break;
         case 'group': Group.init(); break;
@@ -144,7 +189,7 @@ const App = {
     }
     this.updateNav(['timeline', 'register'].includes(name) ? 'calendar' : name);
     
-    const hideHeaderScreens = ['splash', 'onboarding', 'login', 'timeline', 'register', 'restaurant', 'insurance', 'event', 'raffle', 'upgrade', 'admin', 'group'];
+    const hideHeaderScreens = ['calendar', 'market', 'community', 'record', 'profile', 'splash', 'onboarding', 'login', 'timeline', 'register', 'restaurant', 'raffle', 'upgrade', 'admin', 'group'];
     const nav = U.$('#top-header');
     if (nav) {
       if (hideHeaderScreens.includes(name)) {
@@ -156,7 +201,7 @@ const App = {
 
     const bottomNav = U.$('#gnb');
     if (bottomNav) {
-      if (name === 'splash' || name === 'onboarding' || name === 'login') {
+      if (name === 'splash' || name === 'onboarding' || name === 'login' || name === 'register') {
         bottomNav.style.display = 'none';
       } else {
         bottomNav.style.display = 'flex';
@@ -164,9 +209,8 @@ const App = {
     }
     
     const adBanner = U.$('#adfit-banner-wrap');
-    const hideBannerScreens = ['splash', 'onboarding', 'profile', 'record', 'community', 'login', 'admin', 'ai', 'upgrade'];
     // PRO 회원은 광고 제거
-    const shouldHideBanner = hideBannerScreens.includes(name) || State.isPro;
+    const shouldHideBanner = this.bannerHiddenOn(name);
 
     // 광고 배너가 보이는 화면은 하단 여백을 늘려 마지막 내용이 가려지지 않게
     document.body.classList.toggle('ad-visible', !shouldHideBanner);
@@ -191,7 +235,12 @@ const App = {
     }
     
     State.screen = name;
+    // 시작 화면에서 미뤄 둔 배너는 광고 보이는 화면에 처음 왔을 때 띄움
+    if (!shouldHideBanner && this._bannerPending && !this.adMobActive) this.renderAdBanner();
     window.scrollTo(0,0);
+    // 화면 안에서 스크롤하므로 화면을 바꿀 때 맨 위로
+    const act = U.$(`#screen-${name}`);
+    if (act) { act.scrollTop = 0; act.querySelectorAll('.v2-scroll, .screen-scroll').forEach(x => { x.scrollTop = 0; }); }
   },
 
   viewTimeline(idx) {
@@ -232,12 +281,12 @@ const App = {
         <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>
         <span class="nav-label">홈</span>
       </button>
-      <button class="gnb-item" data-s="market" onclick="App.navigate('market')">
-        <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l-1 13H7z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg>
-        <span class="nav-label">마켓</span>
+      <button class="gnb-item" data-s="calendar" onclick="App.navigate('calendar')">
+        <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+        <span class="nav-label">일정</span>
       </button>
       <button class="gnb-item gnb-item-ai" data-s="ai" onclick="App.navigate('ai')">
-        <div class="gnb-ai-btn-bubble">
+        <div class="gnb-ai-btn-bubble"><b class="pro-tag">PRO</b>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
           </svg>
@@ -259,12 +308,31 @@ const App = {
   // 카카오 AdFit 광고 단위 ID (발급 후 교체)
   ADFIT_UNIT_ID: 'DAN-XXXXXXXXXXXXXXXX',
 
-  // 구글 애드몹 배너 ID (실제 광고 단위)
-  ADMOB_BANNER_ID: 'ca-app-pub-6195996093323539/4522782054',
-  // 구글 애드몹 전면(전환) 광고 ID (실제 광고 단위)
-  ADMOB_INTERSTITIAL_ID: 'ca-app-pub-6195996093323539/7047651850',
-  // 구글 애드몹 보상형 동영상 광고 ID (실제 광고 단위)
-  ADMOB_REWARD_ID: 'ca-app-pub-6195996093323539/4620360062',
+  // 구글 애드몹 광고 단위 (실제). 애드몹 번호는 앱마다 따로라 안드로이드·아이폰을 나눔
+  //  안드로이드 앱 ~8134724002 / 아이폰 앱 ~9216384071 (2026-11-15 추가)
+  ADMOB_IDS: {
+    android: { banner: 'ca-app-pub-6195996093323539/4522782054', interstitial: 'ca-app-pub-6195996093323539/7047651850', reward: 'ca-app-pub-6195996093323539/4620360062' },
+    ios:     { banner: 'ca-app-pub-6195996093323539/3385472892', interstitial: 'ca-app-pub-6195996093323539/6231303094', reward: 'ca-app-pub-6195996093323539/2072391229' },
+  },
+  _admobIds() {
+    let p = 'android';
+    try { p = window.Capacitor && window.Capacitor.getPlatform ? window.Capacitor.getPlatform() : 'android'; } catch (e) { }
+    return this.ADMOB_IDS[p === 'ios' ? 'ios' : 'android'];
+  },
+  get ADMOB_BANNER_ID() { return this._admobIds().banner; },
+  get ADMOB_INTERSTITIAL_ID() { return this._admobIds().interstitial; },
+  get ADMOB_REWARD_ID() { return this._admobIds().reward; },
+
+  /** 아이폰: 광고를 처음 띄우기 전에 '추적 허용'을 한 번 물음 (허용 안 해도 광고는 나옴, 맞춤 광고만 꺼짐) */
+  async _askTrackingOnce(AdMob) {
+    try {
+      if (this._attAsked) return; this._attAsked = true;
+      if (!(window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'ios')) return;
+      if (!AdMob.trackingAuthorizationStatus || !AdMob.requestTrackingAuthorization) return;
+      const st = await AdMob.trackingAuthorizationStatus();
+      if (st && st.status === 'notDetermined') await AdMob.requestTrackingAuthorization();
+    } catch (e) { /* 물어보지 못해도 광고는 그대로 */ }
+  },
 
   // 커뮤니티 공개 여부 (false면 메뉴·홈 바로가기에서 숨기고 이동도 막음)
   COMMUNITY_OPEN: true,
@@ -272,17 +340,17 @@ const App = {
   /** 상단 ≡ 전체 메뉴: 하단 탭에 없는 화면으로 이동 */
   openMenu() {
     const items = [
-      ...(this.COMMUNITY_OPEN ? [{ s: 'community', icon: '💬', name: '버디 커뮤니티', desc: '조인 모집 · 라운딩 후기' }] : []),
-      { s: 'calendar', icon: '📅', name: '일정 캘린더', desc: '월별 라운딩 일정 보기' },
-      { s: 'raffle', icon: '🎁', name: '포인트 럭키드로우', desc: '무료 포인트로 응모' },
-      { s: 'restaurant', icon: '🍽️', name: '추천 맛집', desc: '골프장 근처 식당' },
-      { s: 'upgrade', icon: '👑', name: 'BuddyPlanner PRO', desc: State.isPro ? 'PRO 이용 중' : 'AI 비서 · 무제한 일정 · 당일 예보 · 광고 제거' }
+      ...(this.COMMUNITY_OPEN ? [{ s: 'community', img: 'community', bg: '#faf5ff', name: '버디 커뮤니티', desc: '조인 모집 · 라운딩 후기' }] : []),
+      { s: 'market', img: 'market', bg: '#ecfeff', name: '버디 마켓', desc: '골프용품 · 차량용품' },
+      { s: 'raffle', img: 'raffle', bg: '#fdf2f8', name: '럭키드로우', desc: '무료 포인트로 경품 응모' },
+      { s: 'restaurant', img: 'restaurant', bg: '#fff7ed', name: '추천 맛집', desc: '골프장 근처 식당' },
+      { s: 'upgrade', icon: '👑', bg: '#fef9c3', name: 'BuddyPlanner PRO', desc: State.isPro ? 'PRO 이용 중' : (Billing.promoActive() ? `출시 기념 · ${Billing.promoText()}` : 'AI 비서 · 단체 등록 · 광고 제거') }
     ];
     this.showModal('전체 메뉴', `
       <div class="menu-sheet">
         ${items.map(i => `
           <button class="menu-sheet-item" onclick="App.closeModal(); App.navigate('${i.s}')">
-            <span class="menu-sheet-icon">${i.icon}</span>
+            <span class="menu-sheet-icon" style="background:${i.bg}">${i.img ? `<img src="img/icons/${i.img}.png?v=1" alt="">` : i.icon}</span>
             <span class="menu-sheet-text"><b>${i.name}</b><small>${i.desc}</small></span>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
           </button>`).join('')}
@@ -295,7 +363,7 @@ const App = {
     if (localStorage.getItem('bp_cloud_offer_day') === today) return;
     if (['splash', 'login', 'onboarding'].indexOf(State.screen) >= 0) return;
     localStorage.setItem('bp_cloud_offer_day', today);
-    this.showModal('클라우드 백업을 켜세요', `
+    this.showModal('다시 로그인해 주세요', `
       <div class="pay-success" style="padding-top:var(--sp-2);">
         <p>이제 일정과 라운딩 기록을 클라우드에 안전하게 보관할 수 있어요.<br>
         폰을 바꿔도 같은 계정으로 로그인하면 그대로 불러와요.<br><br>
@@ -315,6 +383,8 @@ const App = {
 
   /** 구독 상태가 바뀌었을 때 광고 표시를 맞춤 (Billing에서 호출) */
   applyProStatus() {
+    document.body.classList.toggle('is-pro', !!State.isPro);
+    document.body.classList.toggle('is-promo', !State.isPro && typeof Billing !== 'undefined' && Billing.promoActive());   // 무료 기간: PRO 표시를 '무료'로
     const badge = U.$('#nav-pro-badge');
     if (badge) badge.style.display = State.isPro ? '' : 'none';
     const adfit = U.$('#adfit-banner-wrap');
@@ -324,7 +394,7 @@ const App = {
       if (adfit) adfit.style.display = 'none';
       if (AdMob && this.adMobActive) {
         AdMob.removeBanner().catch(e => console.warn('AdMob remove Error', e));
-        this.adMobActive = false;
+        this.adMobActive = false; document.body.classList.remove('has-admob');
       }
     } else {
       this.renderAdBanner();
@@ -341,6 +411,7 @@ const App = {
       const AdMob = window.Capacitor.Plugins.AdMob;
       if (AdMob) {
         try {
+          await this._askTrackingOnce(AdMob);
           await AdMob.prepareInterstitial({
             adId: this.ADMOB_INTERSTITIAL_ID,
             isTesting: App.adsTestMode()
@@ -350,6 +421,17 @@ const App = {
         }
       }
     }
+  },
+
+  /** 새 일정을 만든 뒤 전면 광고: 첫 일정은 빼고, 하루 한 번까지만 (일정을 고칠 때는 부르지 않음) */
+  maybeInterstitialAfterCreate() {
+    try {
+      if ((State.schedules || []).length <= 1) return;          // 첫 일정
+      const today = new Date().toDateString();
+      if (localStorage.getItem('bp_ad_inter_day') === today) return;  // 오늘 이미 봄
+      localStorage.setItem('bp_ad_inter_day', today);
+    } catch (e) { return; }
+    this.showInterstitialAd();
   },
 
   async showInterstitialAd() {
@@ -392,6 +474,30 @@ const App = {
     }
   },
 
+  /** 배너 광고를 숨기는 화면 (시작·로그인·설정 화면 등) 또는 PRO */
+  // 일정 등록 화면: 입력칸·'스마트 플랜 만들기' 버튼 바로 아래라 잘못 누르기 쉬움 → 숨김
+  BANNER_HIDDEN_SCREENS: ['splash', 'onboarding', 'profile', 'login', 'admin', 'ai', 'upgrade', 'register'],   // 11/30: 커뮤니티·기록에도 광고
+  /** 앱 광고(네이티브 배너)는 화면 위에 따로 그려져서 아래에서 올라오는 창(스코어 입력·확인 창 등)을 가림
+   *  → 창이 열려 있는 동안 광고를 숨기고, 닫히면 다시 보임 */
+  _watchOverlays() {
+    if (this._ovWatch || !window.MutationObserver) return;
+    const AdMob = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob;
+    if (!AdMob) return;
+    let hidden = false, t = null;
+    const check = () => {
+      const open = !!document.querySelector('.modal-bg, .modal-overlay, .v2-alarm');
+      const want = open || this.bannerHiddenOn(State.screen);
+      if (open && !hidden) { hidden = true; AdMob.hideBanner().catch(() => { }); }
+      else if (!open && hidden) { hidden = false; if (!want) AdMob.resumeBanner().catch(() => { }); }
+    };
+    this._ovWatch = new MutationObserver(() => { clearTimeout(t); t = setTimeout(check, 60); });
+    this._ovWatch.observe(document.body, { childList: true });
+  },
+
+  bannerHiddenOn(name) {
+    return State.isPro || !name || this.BANNER_HIDDEN_SCREENS.includes(name);
+  },
+
   async renderAdBanner() {
     if (State.isPro) return; // PRO 회원은 배너 광고 없음
     // 모바일(Capacitor) 네이티브 환경인 경우 구글 애드몹 사용
@@ -402,23 +508,47 @@ const App = {
       const AdMob = window.Capacitor.Plugins.AdMob;
       if (AdMob) {
         try {
-          await AdMob.initialize({});
+          if (!this._admobInit) { await this._askTrackingOnce(AdMob); await AdMob.initialize({}); this._admobInit = true; }
+          // 시작 화면·로그인 등 광고를 숨기는 화면에서는 띄우지 않고, 광고 보이는 화면으로 처음 갈 때 띄움
+          if (this.bannerHiddenOn(State.screen)) { this._bannerPending = true; return; }
+          this._bannerPending = false;
           
           // 하단 네비게이션 바 높이만큼 margin-bottom 설정 (네비바 바로 위에 표시)
           // CSS variables(--nav-h)나 안전 영역 등을 고려해 대략 60px ~ 70px 정도 띄웁니다.
-          const bottomMargin = 65; 
+          // 메뉴를 내린 만큼(아이폰 홈 표시줄 여백 - 20px) 배너도 같이 내림
+          let lowered = 0;
+          try {
+            const probe = document.createElement('div');
+            probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom,0px)';
+            document.body.appendChild(probe);
+            lowered = Math.min(20, probe.getBoundingClientRect().height || 0); probe.remove();
+          } catch (e) {}
+          // 11/30: 가운데 '버디 AI' 버튼이 메뉴 위로 22px 솟아 있어 광고가 버튼을 덮었음 → 그만큼(+여유 6px) 더 띄움
+          const bottomMargin = Math.round(65 - lowered + 28); 
           
           const options = {
             adId: this.ADMOB_BANNER_ID,
-            adSize: 'BANNER', // BannerAdSize.BANNER
+            adSize: 'ADAPTIVE_BANNER', // 11/30: 화면 가로를 꽉 채우는 적응형 배너 (높이는 기기마다 약 50~60)
             position: 'BOTTOM_CENTER', // BannerAdPosition.BOTTOM_CENTER
             margin: bottomMargin,
             isTesting: App.adsTestMode()
           };
+          // 적응형 배너는 높이가 기기마다 달라서, 실제 높이를 받아 아래 버튼·여백을 맞춤
+          if (!this._bannerSizeL && AdMob.addListener) {
+            this._bannerSizeL = true;
+            try { AdMob.addListener('bannerAdSizeChanged', (info) => { const h = Number(info && info.height) || 50; document.documentElement.style.setProperty('--admob-h', (bottomMargin + h) + 'px'); }); } catch (e) { }
+          }
           await AdMob.showBanner(options);
+          this._watchOverlays();
+          // 광고 준비가 끝나는 사이 시작 화면 등 광고를 숨기는 화면으로 와 있으면 바로 숨김
+          // (예전엔 준비가 늦게 끝나 시작 화면에 광고가 떠 있었음)
+          if (this.bannerHiddenOn(State.screen)) AdMob.hideBanner().catch(() => { });
           
           // 전역 광고 상태 저장 (앱 전환 시 숨김/보임 처리용)
           this.adMobActive = true;
+          // 아래 고정 버튼(새 라운딩 등록의 '스마트 플랜 만들기' 등)이 광고에 가리지 않게 광고 높이만큼 올림
+          document.documentElement.style.setProperty('--admob-h', (bottomMargin + 50) + 'px');
+          document.body.classList.add('has-admob');
           return;
         } catch (e) {
           console.error('AdMob Init/Show Error:', e);
@@ -511,7 +641,7 @@ const App = {
 
     this.showModal('골프장 날씨', `
       <div style="padding: 32px 16px; text-align: center; color: var(--text-300); font-weight:600;">
-        <div style="font-size:28px; margin-bottom:12px; animation:spin 1s infinite linear;">📡</div>
+        <div class="u-ico-big" style="background:none;">${U.ico('signal', 30)}</div>
         <div style="font-size:15px; color:var(--text-100); margin-bottom:4px;">${safeName}</div>
         <div style="font-size:13px; color:var(--text-400);">기상 데이터를 불러오는 중입니다...</div>
       </div>
@@ -520,7 +650,7 @@ const App = {
     // 2. 현재 날씨 + (PRO) 라운딩 당일 예보를 함께 조회
     const [weather, forecast] = await Promise.all([
       WeatherAPI.fetchWeather(targetLat, targetLng),
-      (roundSched && State.isPro)
+      (roundSched && Billing.hasPro())
         ? WeatherAPI.fetchRoundForecast(targetLat, targetLng, roundSched.date, roundSched.teeOff)
         : Promise.resolve(null)
     ]);
@@ -564,7 +694,7 @@ const App = {
     list.innerHTML = `
         <div style="padding: 16px; display:flex; flex-direction:column; align-items:center; gap:16px;">
           <div style="font-size:13px; font-weight:700; color:var(--text-400); background:rgba(0,0,0,0.04); padding:6px 14px; border-radius:12px; display:flex; align-items:center; gap:6px;">
-            <span>📍</span> <span>${safeName}</span>
+            <span style="display:flex;">${U.ico('pin', 14)}</span> <span>${safeName}</span>
           </div>
           ${currentHTML}
           ${roundSched ? this.roundForecastHTML(roundSched, forecast) : ''}
@@ -576,14 +706,14 @@ const App = {
   /** 라운딩 당일 예보 영역 (PRO 전용) */
   roundForecastHTML(sched, forecast) {
     const d = new Date(sched.date);
-    const title = `⛳ 라운딩 당일 예보 · ${d.getMonth() + 1}/${d.getDate()} ${U.esc(sched.teeOff || '')} 티오프`;
+    const title = `${U.ico('flag', 14)} 라운딩 당일 예보 · ${d.getMonth() + 1}/${d.getDate()} ${U.esc(sched.teeOff || '')} 티오프`;
 
-    if (!State.isPro) {
+    if (!Billing.hasPro()) {
       return `
           <div class="wx-round is-locked">
             <div class="wx-round-title">${title}</div>
             <p>PRO 회원은 라운딩 당일 티오프 시간대의 기온·강수 확률·바람을<br>최대 ${WeatherAPI.FORECAST_DAYS}일 전부터 미리 볼 수 있어요.</p>
-            <button class="btn-primary" style="width:100%;" onclick="App.closeModal(); App.navigate('upgrade');">👑 PRO로 당일 예보 보기</button>
+            <button class="btn-primary" style="width:100%;" onclick="App.closeModal(); App.navigate('upgrade');">PRO로 당일 예보 보기</button>
           </div>`;
     }
     if (forecast && forecast.tooFar) {
@@ -624,16 +754,52 @@ const App = {
     bg.id = 'app-modal';
     bg.innerHTML = `<div class="modal-panel"><div class="modal-handle"></div><h3 class="modal-title">${title}</h3><div class="modal-list">${content}</div></div>`;
     document.body.appendChild(bg);
-    bg.addEventListener('click', e => { if (e.target===bg) this.closeModal(); });
+    this._fitKeyboard();
+    bg.addEventListener('click', e => { if (e.target===bg && !bg.dataset.busy) this.closeModal(); });
     requestAnimationFrame(() => bg.classList.add('open'));
+    return bg;
+  },
+
+  /**
+   * 앱 안의 확인 창 (브라우저 기본 confirm 대신 — 일부 웹뷰에서는 기본 창이 안 떠요)
+   * opts: { ok, cancel, busyText } — busyText가 있으면 확인을 누른 뒤 창을 닫지 않고
+   *       버튼에 진행 문구를 보여 줍니다. 작업이 끝나면 부르는 쪽에서 App.closeModal().
+   */
+  ask(title, message, opts = {}) {
+    return new Promise(resolve => {
+      let done = false;
+      const finish = (v) => { if (done) return; done = true; resolve(v); };
+      const bg = this.showModal(U.esc(title), `
+        <div class="pay-success" style="padding-top:var(--sp-2);">
+          ${message ? `<p>${message}</p>` : ''}
+          <button class="btn-primary${(opts.danger || /삭제|탈퇴|지우/.test(opts.ok || '')) ? ' btn-danger' : ''}" id="app-ask-ok" style="width:100%; margin-bottom:var(--sp-2);">${U.esc(opts.ok || '확인')}</button>
+          <button class="btn-ghost" id="app-ask-cancel" style="width:100%;">${U.esc(opts.cancel || '취소')}</button>
+        </div>`);
+      // 방금 띄운 창 안에서 찾음 (닫히는 중인 이전 창과 헷갈리지 않게)
+      const okBtn = bg.querySelector('#app-ask-ok'), cancelBtn = bg.querySelector('#app-ask-cancel');
+      okBtn.onclick = () => {
+        if (done) return;
+        if (opts.busyText) {
+          okBtn.disabled = true; cancelBtn.disabled = true;
+          okBtn.textContent = opts.busyText;
+          okBtn.style.opacity = '0.7';
+          bg.dataset.busy = '1';
+        } else this.closeModal();
+        finish(true);
+      };
+      cancelBtn.onclick = () => { this.closeModal(); finish(false); };
+      bg.addEventListener('click', e => { if (e.target === bg && !bg.dataset.busy) finish(false); }, true);
+    });
   },
 
   closeModal() {
-    const bg = U.$('#app-modal');
-    if (bg) {
+    // 닫히는 중인 이전 창이 남아 있어도 모두 닫음
+    document.querySelectorAll('#app-modal').forEach(bg => {
+      if (bg.dataset.closing) return;
+      bg.dataset.closing = '1';
       bg.classList.remove('open');
       setTimeout(() => bg.remove(), 300);
-    }
+    });
   },
 
   openAddressSearch(title, onSelectCallback) {
@@ -650,9 +816,9 @@ const App = {
       const resContainer = U.$('#addr-search-results');
       resContainer.innerHTML = '<div style="padding:var(--sp-4);text-align:center;color:var(--text-light)">검색 중...</div>';
       
-      const places = await TmapAPI.searchPlace(keyword, false);
+      const places = await TmapAPI.searchPlace(keyword, false, { quiet: true });
       if (!places || places.length === 0) {
-        resContainer.innerHTML = '<div style="padding:var(--sp-4);text-align:center;color:var(--text-light)">검색 결과가 없습니다.</div>';
+        resContainer.innerHTML = `<div style="padding:var(--sp-4);text-align:center;color:var(--text-light)">${TmapAPI.searchFailText() || '검색 결과가 없습니다.'}</div>`;
         return;
       }
       
@@ -661,8 +827,9 @@ const App = {
       
       resContainer.innerHTML = places.map((p, i) => `
         <div class="list-item" style="cursor:pointer" onclick="window._selectAddress(${i})">
-          <div class="item-title">${p.name || p.place_name}</div>
-          ${(p.address || p.address_name) ? `<div class="item-sub">${p.address || p.address_name}</div>` : ''}
+          <div class="item-title">${U.esc(p.name || p.place_name)}</div>
+          ${(p.address || p.address_name) ? `<div class="item-sub">${p.jibun_name ? '<span class="addr-k">도로명</span>' : ''}${U.esc(p.address || p.address_name)}</div>` : ''}
+          ${p.jibun_name ? `<div class="item-sub"><span class="addr-k">지번</span>${U.esc(String(p.jibun_name).replace(/^\S+\s+\S+[시군구]\s+/, ''))}</div>` : ''}
         </div>
       `).join('');
     };
@@ -678,12 +845,12 @@ const App = {
     };
 
     bg.innerHTML = `
-      <div class="modal-panel" style="display:flex; flex-direction:column; height:80vh;">
+      <div class="modal-panel addr-panel" style="display:flex; flex-direction:column; height:80vh;">
         <div class="modal-handle"></div>
         <h3 class="modal-title">${title}</h3>
         <div style="padding:0 var(--sp-4) var(--sp-4) var(--sp-4); display:flex; gap:var(--sp-2);">
-          <input type="text" id="addr-search-input" class="address-input" placeholder="정확한 주소 또는 건물명" style="flex:1" onkeypress="if(event.key==='Enter') window._searchAddress()" />
-          <button class="btn btn-primary" onclick="window._searchAddress()" style="width:auto; padding:0 var(--sp-4);">검색</button>
+          <input type="text" id="addr-search-input" class="address-input" placeholder="정확한 주소 또는 건물명" style="flex:1; min-width:0;" onkeypress="if(event.key==='Enter') window._searchAddress()" />
+          <button class="btn btn-primary" onclick="window._searchAddress()" style="width:auto; flex-shrink:0; min-width:72px; padding:0 18px; font-size:15px; white-space:nowrap;">검색</button>
         </div>
         <div id="addr-search-results" class="modal-list" style="flex:1; overflow-y:auto;">
           <div style="padding:var(--sp-4);text-align:center;color:var(--text-light)">검색어를 입력하고 검색 버튼을 누르세요.</div>
@@ -692,6 +859,7 @@ const App = {
     `;
     
     document.body.appendChild(bg);
+    this._fitKeyboard();
     bg.addEventListener('click', e => { if (e.target===bg) this.closeModal(); });
     requestAnimationFrame(() => {
       bg.classList.add('open');
@@ -714,6 +882,15 @@ const App = {
       }
       
       let sharedPayload = searchParams ? searchParams.get('s') : null;
+      // 짧은 링크(?b=): 같은 내용을 base64url 로 묶은 것 (?g= 는 단체 일정 코드)
+      const packed = searchParams ? searchParams.get('b') : null;
+      if (!sharedPayload && packed) {
+        try {
+          let b = packed.replace(/-/g, '+').replace(/_/g, '/');
+          while (b.length % 4) b += '=';
+          sharedPayload = decodeURIComponent(escape(atob(b)));
+        } catch (e) { sharedPayload = null; }
+      }
       
       if (sharedPayload) {
         while (sharedPayload.includes('%')) {
@@ -753,6 +930,11 @@ const App = {
           if (arr[22]) {
             schedData.postMealRestaurant = { name: arr[22], lat: parseFloat(arr[23]) || 0, lng: parseFloat(arr[24]) || 0 };
           }
+          if (arr[26] === '9' || arr[26] === '18') schedData.roundLength = arr[26];
+          if ((arr[27] === 'lobby' || arr[27] === 'place') && /^\d{1,2}:\d{2}$/.test(arr[28] || '')) schedData.afterMeet = { mode: arr[27], time: arr[28] };
+          if (/^[0-9a-z]{6,20}$/i.test(arr[29] || '')) schedData.srcId = arr[29];
+          if (POST_MEAL_OPTS.includes(parseInt(arr[30], 10))) schedData.postMealMin = parseInt(arr[30], 10);
+          if (SCHED_KINDS[arr[31]] && arr[31] !== 'round') { schedData.kind = arr[31]; const pm = parseInt(arr[32], 10); if (pm > 0 && pm <= 600) schedData.playMin = pm; }
         } else {
           // Version 1 레거시 형식
           schedData = {
@@ -811,14 +993,33 @@ const App = {
 
   handleIncomingUrl(urlStr) {
     if (!urlStr) return null;
+    // 차에 타면 자동 길안내 (아이폰 앱 전용 주소)
+    if (typeof AutoNav !== 'undefined' && AutoNav.isAppLink && AutoNav.isAppLink(urlStr)) {
+      setTimeout(() => AutoNav.trigger(), 300);
+      return 'autonav';
+    }
     // 단체 일정 링크 (?g=코드) → 로그인 없이 바로 단체 일정 화면
     const gm = /[?&]g=([0-9a-fA-F]{16})/.exec(urlStr);
     if (gm && typeof Group !== 'undefined') {
-      setTimeout(() => { try { if (typeof Splash !== 'undefined') { clearTimeout(Splash.timeoutId); Splash.done = true; } } catch (e) { } Group.openCode(gm[1]); }, 0);
+      const mm = /[?&]m=(\d{1,12})/.exec(urlStr);
+      setTimeout(() => { try { if (typeof Splash !== 'undefined') { clearTimeout(Splash.timeoutId); Splash.done = true; } } catch (e) { } Group.openCode(gm[1], mm ? mm[1] : null); }, 0);
       return 'group';
+    }
+    // 홈 화면 아이콘으로 연 일정 (?r=) → 바로 그 일정 타임라인
+    const rm = /[?&]r=([A-Za-z0-9_-]{20,})/.exec(urlStr);
+    if (rm && typeof HomeAdd !== 'undefined') {
+      setTimeout(() => { if (!HomeAdd.restore(rm[1])) U.toast('일정을 불러오지 못했어요'); }, 0);
+      return 'restore';
     }
     console.log('🔗 DeepLink URL received:', urlStr);
     const schedData = this.sanitizeShared(this.parseSharedPayload(urlStr));
+    // 카톡 '앱 설치하고 받기' 버튼 (웹에서 열렸을 때만. 앱에서 열리면 아래 평소 흐름)
+    // 문자로 받은 링크(&pick=1): 웹이면 '앱으로 받기 / 로그인 없이 받기'를 고르는 창 (바로 스토어로 가지 않음)
+    const pick = /[?&]pick=1\b/.test(urlStr);
+    if (schedData && (pick || /[?&]get=app\b/.test(urlStr)) && !U.isNativeApp() && typeof HomeAdd !== 'undefined') {
+      setTimeout(() => { try { if (typeof Splash !== 'undefined') { clearTimeout(Splash.timeoutId); Splash.done = true; } } catch (e) { } HomeAdd.openGetApp(urlStr, schedData, pick); }, 300);
+      return 'getapp';
+    }
     if (schedData) {
       State.incomingSchedule = schedData;
       console.log('✅ Shared schedule parsed successfully:', schedData);
@@ -844,21 +1045,25 @@ const App = {
     const html = `
       <div id="${modalId}" class="modal-bg open" style="z-index:999999; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.6); position:fixed; top:0; left:0; right:0; bottom:0;">
         <div class="modal-card" style="background:#ffffff; border-radius:24px; padding:24px; width:90%; max-width:380px; text-align:center; box-shadow:0 20px 40px rgba(0,0,0,0.3); transform:scale(1); transition:transform 0.2s ease;">
-          <div style="font-size:42px; margin-bottom:6px;">⛳</div>
+          <div class="ss-top"><img src="icon-192.png" alt=""></div>
           <h3 style="font-size:20px; font-weight:800; color:#111111; margin-bottom:6px;">공유받은 라운딩 일정</h3>
           <p style="font-size:13px; color:#666666; margin-bottom:18px;">카카오톡으로 공유된 일정을 내 스케줄에 등록할까요?</p>
-          
-          <div style="background:#f4f6f8; border-radius:16px; padding:16px; text-align:left; font-size:14px; margin-bottom:22px; line-height:1.7; color:#222;">
-            <div><strong>📍 골프장:</strong> ${courseName}${courseAddr}</div>
-            <div><strong>📅 라운딩 일시:</strong> ${dateStr} ${teeOff}</div>
-            ${meetingName ? `<div style="color:#007aff;"><strong>🤝 중간 집결지:</strong> ${meetingName}</div>` : ''}
-            ${mealName ? `<div style="color:#28a745;"><strong>🍽️ 식당:</strong> ${mealName}</div>` : ''}
-            <div><strong>🚗 출발지 기준:</strong> ${schedData.startPoint || '집'}</div>
+          <div class="ss-rows">
+            <div class="ss-row"><span class="ss-i">${Timeline._ico.flag}</span><div><small>골프장</small><b>${U.esc(courseName)}${U.esc(courseAddr)}</b></div></div>
+            <div class="ss-row"><span class="ss-i">${Timeline._ico.cal}</span><div><small>라운딩 일시</small><b>${dateStr} ${teeOff}</b></div></div>
+            ${meetingName ? `<div class="ss-row"><span class="ss-i">${Timeline._ico.people}</span><div><small>중간 집결지</small><b>${U.esc(meetingName)}</b></div></div>` : ''}
+            ${mealName ? `<div class="ss-row"><span class="ss-i">${Timeline._ico.meal}</span><div><small>식당</small><b>${U.esc(mealName)}</b></div></div>` : ''}
+            <div class="ss-row"><span class="ss-i">${Timeline._ico.car}</span><div><small>출발지</small><b>내 출발지로 다시 계산해요</b></div></div>
           </div>
+          ${typeof AutoNav !== 'undefined' ? AutoNav.quickHTML([
+            schedData.hasMeetingPoint && schedData.meetingPointObj ? { label: '모임장소', ...schedData.meetingPointObj } : null,
+            schedData.hasMeal && schedData.mealRestaurant ? { label: '식당', ...schedData.mealRestaurant } : null,
+            schedData.course ? { label: '골프장', ...schedData.course } : null,
+          ]) : ''}
 
           <div style="display:flex; gap:10px;">
             <button id="btn-cancel-shared-sched" style="flex:1; padding:14px; border:none; background:#e9ecef; color:#495057; border-radius:12px; font-size:15px; font-weight:600; cursor:pointer;">취소</button>
-            <button id="btn-accept-shared-sched" style="flex:2; padding:14px; border:none; background:#007aff; color:#ffffff; border-radius:12px; font-size:15px; font-weight:700; cursor:pointer; box-shadow:0 4px 12px rgba(0,122,255,0.3);">내 일정에 등록 ⛳</button>
+            <button id="btn-accept-shared-sched" style="flex:2; padding:14px; border:none; background:#0b1d4a; color:#ffffff; border-radius:12px; font-size:15px; font-weight:700; cursor:pointer;">내 일정에 등록</button>
           </div>
         </div>
       </div>
@@ -875,12 +1080,30 @@ const App = {
       const el = document.getElementById(modalId);
       if (el) el.remove();
       if (!Billing.guardScheduleLimit()) return;
-      State.addSchedule(schedData);
-      State.currentScheduleIdx = State.schedules.length - 1;
-      App.viewTimeline(State.currentScheduleIdx);
-      U.toast('✅ 공유받은 일정이 내 플래너에 성공적으로 등록되었습니다!');
+      // 보낸 사람의 출발지·이동 시간을 그대로 쓰지 않도록, 등록 화면을 채워서 열고 내 출발지로 계산해 저장
+      const [h, m] = String(schedData.teeOff || '07:00').split(':').map(Number);
+      // 등록 화면 맨 위에 '공유받은 일정' 칸: 내 출발지 + 어디로 먼저 갈지(집결지/식당/골프장)
+      const ok = (o) => o && o.name && o.lat ? o : null;
+      const meet = schedData.hasMeetingPoint ? ok(schedData.meetingPointObj) : null;
+      const meal = schedData.hasMeal ? ok(schedData.mealRestaurant) : null;
+      Register._pendingShared = {
+        course: schedData.course, date: schedData.date, teeOff: schedData.teeOff,
+        meet, meal, post: schedData.hasPostMeal ? ok(schedData.postMealRestaurant) : null,
+        mealDuration: schedData.mealDuration || 0,
+        roundLength: schedData.roundLength || null,
+        afterMeet: schedData.afterMeet || null,
+        postMealMin: schedData.postMealMin || null,
+        srcId: schedData.srcId || null,
+        kind: schedData.kind || 'round', playMin: schedData.playMin || null,
+        route: meet ? 'meet' : meal ? 'meal' : 'course'
+      };
+      App.navigate('register');
+      setTimeout(() => {
+        Register.prefill({ course: schedData.course && schedData.course.lat ? schedData.course : null, date: schedData.date, h, m });
+        U.toast('출발지와 먼저 갈 곳을 골라 주세요', 2600);
+      }, 250);
     };
   }
 };
 
-document.addEventListener('DOMContentLoaded', () => App.init());
+document.addEventListener('DOMContentLoaded', () => { App.init(); try { if (window.AutoNav) AutoNav.init(); } catch (e) { console.warn('autonav', e); } });

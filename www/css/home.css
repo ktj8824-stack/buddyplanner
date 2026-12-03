@@ -4,14 +4,14 @@
 
 .dash-scroll.bg-light {
   background: #041432; /* Top navy hero background */
-  padding: 56px 0 0 0;
+  padding: var(--header-h) 0 0 0;
 }
 
 /* ── 1. Top G Lounge Dark Header & Hero ── */
 .home-glounge-wrapper {
   background: linear-gradient(180deg, #04132f 0%, #081e48 60%, #0b275c 100%);
   color: #ffffff;
-  padding-top: max(6px, env(safe-area-inset-top));
+  padding-top: 6px;   /* 안전 영역은 --header-h에 포함됨 */
   position: relative;
   overflow: hidden;
 }
@@ -47,7 +47,7 @@
 }
 
 .glounge-brand-badge {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: #38bdf8;
   background: rgba(56, 189, 248, 0.15);
@@ -148,7 +148,7 @@
 }
 
 .mini-tl-tag {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   border-radius: 4px;
   padding: 1.5px 5px;
@@ -377,7 +377,7 @@
 }
 
 .trio-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: #94a3b8;
   letter-spacing: -0.2px;
@@ -467,7 +467,7 @@
 }
 
 .glounge-round-stat-card .stat-badge-year {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: #10b981;
   margin-top: 2px;
@@ -654,7 +654,7 @@
 }
 
 .card-meta-date {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: #64748b;
   letter-spacing: -0.2px;
@@ -665,7 +665,7 @@
 }
 
 .card-meta-course {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   color: #334155;
   white-space: nowrap;
@@ -759,7 +759,7 @@
 }
 
 .donut-year {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: #94a3b8;
   margin-top: 1px;
@@ -808,7 +808,7 @@
 }
 
 .tip-sub-text {
-  font-size: 11.5px;
+  font-size: 12px;
   color: #64748b;
   letter-spacing: -0.2px;
 }
@@ -883,3 +883,36 @@
   background: none;
   border: none;
 }
+
+/* ── 스코어 카드: 더 낮게 + 기록이 없을 때 '등록하기' 안내 ── */
+.glounge-score-card { padding: 10px 12px 8px; }
+.glounge-score-card .card-score-num { font-size: 25px; }
+.glounge-score-card .card-score-row { margin-bottom: 3px; }
+.glounge-score-card .card-corner-thumb { width: 38px; height: 38px; right: 6px; bottom: 6px; }
+.glounge-score-card.is-empty .card-corner-thumb { width: 34px; height: 34px; opacity: 0.85; }
+.card-empty-cta { font-size: 15px; font-weight: 800; color: #1d4ed8; letter-spacing: -0.3px; margin: 3px 0 2px; }
+.card-empty-cta.gold { color: #b45309; }
+.glounge-round-stat-card { padding: 10px 14px; margin-bottom: 14px; }
+.glounge-round-stat-card .stat-3d-icon-wrap { width: 36px; height: 36px; }
+.glounge-round-stat-card .stat-title { font-size: 13.5px; }
+.glounge-round-stat-card .stat-badge-num .num { font-size: 21px; }
+.stat-empty-cta { display: inline-block; font-size: 12.5px; font-weight: 800; color: #047857; background: #ffffff; border: 1px solid #bbf7d0; border-radius: 999px; padding: 5px 11px; white-space: nowrap; }
+
+/* 일정이 없을 때 시간 줄 대신 안내 */
+.hero-empty-hint { font-size: 12.5px; line-height: 1.5; color: rgba(255,255,255,0.72); background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 9px 12px; margin: 10px 0 14px; word-break: keep-all; }
+
+/* 스코어 카드: 날짜를 제목 오른쪽 위로 (카드 높이 줄이기) */
+.card-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.card-label-date { font-size: 12px; font-weight: 600; color: #64748b; letter-spacing: -0.2px; white-space: nowrap; }
+.card-label-date.gold { color: #92400e; }
+
+/* 다가오는 라운딩: 위아래 여백 줄이기 (아래 주간 달력이 보이게) */
+.glounge-upcoming-box { padding: 12px 16px 6px; margin-bottom: 12px; }
+.upcoming-head { margin-bottom: 2px; }
+.upcoming-item:last-child { border-bottom: 0 !important; }
+
+/* 홈 카드 사이 간격 통일 (14px) — 일정등록 줄과 타임라인 줄은 8px로 묶음 */
+.glounge-upcoming-box { margin-bottom: 14px; }
+.glounge-week-card { margin-bottom: 14px; }
+.glounge-score-grid { margin-bottom: 14px; }
+.glounge-round-stat-card { margin-bottom: 14px; }
