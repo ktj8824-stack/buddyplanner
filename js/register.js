@@ -405,7 +405,7 @@ ${R ? '' : this._playHTML()}
                 <div class="v2-opt-sub meal-body ${this.hasMeal ? 'show' : ''}" id="meal-body">
                   <div class="r-meal-row">
                     <button class="v2-field" onclick="Register.openRestaurantPicker('pre')"><span>식당</span><b class="${!this.mealRestaurant ? 'is-empty' : ''}" id="r-restaurant">${this.mealRestaurant ? U.esc(this.mealRestaurant.name) : '골프장 주변 맛집 고르기'}</b></button>
-                    <label class="v2-field r-meet-at"><span>만나는 시간</span><b class="${this.mealMeetTime ? '' : 'is-empty'}" id="r-meal-meet-t">${this._meetTxt(this.mealMeetTime)}</b><input type="time" id="r-meal-meet" value="${U.esc(this.mealMeetTime || '')}" onchange="Register.setMealMeet(this.value)" aria-label="식당에서 만나는 시간"></label>
+                    <label class="v2-field r-meet-at"><span>만나는 시간</span><b class="${this.mealMeetTime ? '' : 'is-empty'}" id="r-meal-meet-t">${this._mealMeetTxt()}</b><input type="time" id="r-meal-meet" value="${U.esc(this.mealMeetTime || this._autoMealMeet() || '')}" onchange="Register.setMealMeet(this.value)" aria-label="식당에서 만나는 시간"></label>
                   </div>
                   <div class="v2-after-l">식사 시간</div>
                   <div class="v2-opts" id="meal-pills" style="grid-template-columns:repeat(${PRE_MEAL_OPTS.length},1fr);">
@@ -570,7 +570,7 @@ ${this._afterHTML()}
     const pv = U.$('#r-preview');
     if (!pv) return;
     { const h = U.$('#r-rep-hint'); if (h) h.textContent = this._repeatHint(); }
-    { const h = U.$('#r-meal-hint'); if (h) h.textContent = this._mealHint(); }
+    { const h = U.$('#r-meal-hint'); if (h) h.textContent = this._mealHint(); this._syncMealMeet(); }
     if (!(okCourse && okTime && okStart)) { pv.textContent = this._previewEmpty(); return; }
     const meal = this.hasMeal && this.mealRestaurant && this.mealRestaurant.lat;
     const manner = this.kind !== 'round' ? SCHED_KINDS[this.kind].early : meal ? 30 : 40;
@@ -579,7 +579,7 @@ ${this._afterHTML()}
     const mp = this.hasMeetingPoint && this.meetingPointObj && this.meetingPointObj.lat ? this.meetingPointObj : null;
     const from = mp || st;
     const lead = mp ? this.estimateDriveMin(st.lng, st.lat, mp.lng, mp.lat) + 10 : 0;
-    if (meal) travel = lead + this.estimateDriveMin(from.lng, from.lat, this.mealRestaurant.lng, this.mealRestaurant.lat) + this.mealDuration + (this.mealRestaurant.distMin || 15);
+    if (meal) travel = lead + this.estimateDriveMin(from.lng, from.lat, this.mealRestaurant.lng, this.mealRestaurant.lat) + this.mealDuration + this._restToGolf();
     else travel = lead + this.estimateDriveMin(from.lng, from.lat, this.course.lng, this.course.lat);
     const tee = this.timeH * 60 + this.timeM;
     let dep = tee - manner - travel;
@@ -1472,7 +1472,6 @@ ${this._afterHTML()}
   /** 라운딩 전 식사: 식당에서 만나는 시각 (비우면 티오프에 맞춰 자동) */
   setMealMeet(v) {
     this.mealMeetTime = /^\d\d:\d\d$/.test(v || '') ? v : '';
-    this._setMeetTxt('#r-meal-meet-t', this.mealMeetTime);
     this.updateProgress(); U.haptic();
   },
   /** 뒤풀이: 식당에서 만나는 시각 = '끝나고 어떻게 해요'의 '뒤풀이 장소로 바로' + 그 시각 */
@@ -1485,14 +1484,38 @@ ${this._afterHTML()}
   /** 만나는 시간 글자: '오전'은 작게 붙여 좁은 칸에서도 안 잘리게 (12/04) */
   _meetTxt(v) { if (!/^\d\d:\d\d$/.test(v || '')) return '자동'; const [h, m] = v.split(':').map(Number); return `<small>${h < 12 ? '오전' : '오후'}</small>${h % 12 || 12}:${String(m).padStart(2, '0')}`; },
   _setMeetTxt(sel, v) { const b = U.$(sel); if (b) { b.innerHTML = this._meetTxt(v); b.classList.toggle('is-empty', !/^\d\d:\d\d$/.test(v || '')); } },
+  /** 식당 → 골프장 (저장 때 길찾기로 구한 값, 없으면 거리로 어림) */
+  _restToGolf() {
+    const R = this.mealRestaurant, C = this.course;
+    if (!R) return 15;
+    if (R.distMin) return R.distMin;
+    const e = R.lat && C && C.lat ? this.estimateDriveMin(R.lng, R.lat, C.lng, C.lat) : 0;
+    return e > 0 ? e : 15;
+  },
+  /** 만나는 시간을 안 정했을 때 자동 시각: 티오프 30분 전 골프장 도착 - 식당→골프장 - 식사 시간 (타임라인 계산과 같게, 12/04) */
+  _autoMealMeet() {
+    if (!this.mealRestaurant || this.timeH == null) return '';
+    const x = this.timeH * 60 + this.timeM - 30 - this._restToGolf() - this.mealDuration;
+    return this._hm(Math.floor(((x % 1440) + 1440) % 1440 / 60), ((x % 60) + 60) % 60);
+  },
+  _mealMeetTxt() {
+    if (this.mealMeetTime) return this._meetTxt(this.mealMeetTime);
+    const a = this._autoMealMeet();
+    return a ? this._meetTxt(a).replace('<small>', '<small>자동 ') : '자동';
+  },
+  _syncMealMeet() {
+    const b = U.$('#r-meal-meet-t'); if (b) { b.innerHTML = this._mealMeetTxt(); b.classList.toggle('is-empty', !this.mealMeetTime); }
+    const i = U.$('#r-meal-meet'); if (i && !this.mealMeetTime) i.value = this._autoMealMeet() || '';
+  },
   _mealHint() {
     if (!this.mealRestaurant) return '식당을 고르고, 만나는 시간을 넣으면 그 시각에 맞춰 일어날 시간을 계산해요';
-    if (!this.mealMeetTime) return '만나는 시간을 비워 두면 티오프에 맞춰 자동으로 잡아요';
-    if (this.timeH == null) return `${this.mealMeetTime}에 식당에서 만나요`;
-    const [a, b] = this.mealMeetTime.split(':').map(Number);
-    const end = a * 60 + b + this.mealDuration, go = end + (this.mealRestaurant.distMin || this.estimateDriveMin(this.mealRestaurant.lng, this.mealRestaurant.lat, (this.course || {}).lng, (this.course || {}).lat) || 15);
+    const meet = this.mealMeetTime || this._autoMealMeet();
+    if (!meet) return '티오프 시간을 넣으면 식사 시간에 맞춰 만나는 시간을 자동으로 잡아요';
+    if (this.timeH == null) return `${meet}에 식당에서 만나요`;
+    const [a, b] = meet.split(':').map(Number);
+    const end = a * 60 + b + this.mealDuration, go = end + this._restToGolf();
     const tee = this.timeH * 60 + this.timeM, f = x => this._hm(Math.floor(((x % 1440) + 1440) % 1440 / 60), ((x % 60) + 60) % 60);
-    return go > tee - 10 ? `⚠️ ${f(end)}에 식사 끝 → 골프장 ${f(go)} 도착이라 티오프에 빠듯해요` : `${this.mealMeetTime} 식당 → ${f(end)} 식사 끝 → 골프장 ${f(go)} 도착 (티오프 ${f(tee)})`;
+    return go > tee - 10 ? `⚠️ ${f(end)}에 식사 끝 → 골프장 ${f(go)} 도착이라 티오프에 빠듯해요` : `${this.mealMeetTime ? '' : '(자동) '}${meet} 식당 → ${f(end)} 식사 끝 → 골프장 ${f(go)} 도착 (티오프 ${f(tee)})`;
   },
 
   setMealTime(t, btn) { this.mealDuration=t; U.$$('#meal-pills .pill').forEach(b=>b.classList.remove('on')); btn.classList.add('on'); this.updateProgress(); U.haptic(); },
