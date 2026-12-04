@@ -62,6 +62,9 @@ const App = {
 
     // Automatically schedule alarms for today's events in the background
     Timeline.autoScheduleAllAlarms();
+    // 도착하면 알림 끄기: 앱을 열 때 골프장에 이미 와 있으면 남은 알람을 끔
+    setTimeout(() => { try { Timeline.checkArrived(); } catch (e) {} }, 2500);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { Timeline.checkArrived(); } catch (e) {} } });
     
     // Capacitor Native DeepLink Event Listener
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {

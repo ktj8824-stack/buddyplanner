@@ -18,8 +18,9 @@ public class AlarmReceiver extends BroadcastReceiver {
             return;
         }
 
-        // 울린 알람은 재부팅 시 재등록 대상에서 제외
+        // 울린 알람은 재부팅 시 재등록 대상에서 제외 (도착 구역은 지우기 전에 꺼내 둠)
         int requestCode = intent.getIntExtra("requestCode", -1);
+        final org.json.JSONObject zone = requestCode != -1 ? ArriveCheck.zone(context, requestCode, System.currentTimeMillis()) : null;
         if (requestCode != -1) {
             AlarmScheduler.forget(context, requestCode);
         }
@@ -30,6 +31,32 @@ public class AlarmReceiver extends BroadcastReceiver {
             return;
         }
 
+        // 도착하면 알림 끄기: 골프장 등 목적지에 이미 와 있으면 울리지 않음 (12/04)
+        final Context app = context.getApplicationContext();
+        if (zone != null && ArriveCheck.enabled(app) && ArriveCheck.canLocate(app)) {
+            final PendingResult pr = goAsync();
+            ArriveCheck.locate(app, loc -> {
+                try {
+                    if (ArriveCheck.inside(zone, loc)) {
+                        Log.d(TAG, "목적지 도착 확인 → 알람 생략");
+                        ArriveCheck.postQuietNotice(app, zone);
+                    } else {
+                        ring(app, intent);
+                    }
+                } catch (Exception e) {
+                    Log.e(TAG, "도착 확인 실패 → 평소대로", e);
+                    try { ring(app, intent); } catch (Exception ignored) {}
+                } finally {
+                    pr.finish();
+                }
+            });
+            return;
+        }
+        ring(context, intent);
+    }
+
+    /** 전체 화면 알람 + 플로팅 팝업 */
+    private void ring(Context context, Intent intent) {
         Log.d(TAG, "Alarm triggered! Launching AlarmActivity via Full-Screen Intent...");
         
         android.app.NotificationManager notificationManager = (android.app.NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);

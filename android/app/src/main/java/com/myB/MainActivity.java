@@ -116,6 +116,23 @@ public class MainActivity extends BridgeActivity {
             }
         }
 
+        /** 도착하면 알림 끄기: 이 시각 알람의 목적지 구역 { pts:[{lat,lng,r}], from, until, place, title } (setAlarmWithData 뒤에 부름) */
+        @JavascriptInterface
+        public void setArriveZone(long timeInMillis, String zoneJson) {
+            ArriveCheck.putZone(MainActivity.this, AlarmScheduler.requestCodeFor(timeInMillis), zoneJson);
+        }
+
+        /** 도착하면 알림 끄기 상태 { on, location, bgLocation } */
+        @JavascriptInterface
+        public String arriveStatus() { return ArriveCheck.status(MainActivity.this); }
+
+        /** 켜기/끄기 — 켜면 위치 권한부터 (안드로이드 10+는 설정에서 '항상 허용') */
+        @JavascriptInterface
+        public void arriveSet(boolean on) {
+            ArriveCheck.setEnabled(MainActivity.this, on);
+            if (on) runOnUiThread(MainActivity.this::askArriveLocation);
+        }
+
         /** 앱이 켜져 있어 앱 안에서 이미 다시 울렸으면 폰 알람은 지움 */
         @JavascriptInterface
         public void cancelSnooze(long timeInMillis) {
@@ -190,6 +207,29 @@ public class MainActivity extends BridgeActivity {
                 openSettings(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
             }
         }
+    }
+
+    private static final int REQ_ARRIVE_LOCATION = 102;
+
+    private void askArriveLocation() {
+        if (!ArriveCheck.foregroundGranted(this)) {
+            requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_ARRIVE_LOCATION);
+        } else {
+            arriveBackground();
+        }
+    }
+
+    /** 앱이 꺼져 있어도 확인하려면 '항상 허용' — 안드로이드 11+는 설정 화면에서만 고를 수 있음 */
+    private void arriveBackground() {
+        if (ArriveCheck.canLocate(this) || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+        android.widget.Toast.makeText(this, "권한 > 위치에서 '항상 허용'을 골라 주세요", android.widget.Toast.LENGTH_LONG).show();
+        openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_ARRIVE_LOCATION && ArriveCheck.foregroundGranted(this)) arriveBackground();
     }
 
     private void openSettings(String action) {

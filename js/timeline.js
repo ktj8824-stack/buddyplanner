@@ -899,6 +899,86 @@ const Timeline = {
     try { localStorage.setItem(KEY, JSON.stringify(next)); } catch (e) {}
   },
 
+  /* ───────── 도착하면 알림 끄기 (12/04 — 골프장에 먼저 도착했는데 출발 알람이 울림) ───────── */
+  _distM(a, b) {
+    const ok = p => p && isFinite(+p.lat) && isFinite(+p.lng) && +p.lat && +p.lng;
+    if (!ok(a) || !ok(b)) return null;
+    const R = 6371000, rad = x => x * Math.PI / 180;
+    const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  },
+  /**
+   * 알람 하나의 '이미 도착' 구역. from: 'home'(준비·집 출발 알람) | 'rest'(식당에서 골프장 출발 알람)
+   *  - 집 출발 알람: 집결지·식당·골프장 중 어디든 와 있으면 / 식당 출발 알람: 골프장에 와 있을 때만
+   *  - 출발지와 1km 안인 곳은 뺌 (집에서 기다리는데 '도착'으로 착각하면 안 됨)
+   *  - 반경: 거리의 30% (골프장 400m~1km — 주차장·클럽하우스가 넓음, 식당·집결지 200~600m)
+   */
+  arriveZone(s, from, at) {
+    if (!s || !s.course) return null;
+    const tl = s.timeline || {};
+    const course = { name: s.course.name, lat: s.course.lat, lng: s.course.lng, golf: true };
+    const rest = tl.hasMeal && s.mealRestaurant ? { name: s.mealRestaurant.name, lat: s.mealRestaurant.lat, lng: s.mealRestaurant.lng } : null;
+    const mp = s.meetingPointObj || {};
+    const meet = tl.hasMeetingPoint ? { name: tl.meetingPointName || mp.name || '집결지', lat: mp.lat, lng: mp.lng } : null;
+    const origin = from === 'rest' ? rest : { lat: s.startLat, lng: s.startLng };
+    const pts = [];
+    (from === 'rest' ? [course] : [meet, rest, course]).forEach(p => {
+      const d = p && this._distM(origin, p);
+      if (d == null || d < 1000) return;
+      const r = Math.round(Math.min(p.golf ? 1000 : 600, Math.max(p.golf ? 400 : 200, d * 0.3)));
+      pts.push({ lat: +p.lat, lng: +p.lng, r, name: p.name || '' });
+    });
+    if (!pts.length) return null;
+    return { pts, from: at - 90 * 60000, until: at + 6 * 3600000, place: pts.length === 1 ? pts[0].name : (s.course.name || '목적지'), title: `${s.course.name || '라운딩'} ${s.teeOff || ''}`.trim() };
+  },
+  inZone(z, loc, now = Date.now()) {
+    if (!z || !loc || now < z.from || now > z.until) return false;
+    const acc = isFinite(+loc.acc) ? +loc.acc : Infinity;
+    return z.pts.some(p => acc <= p.r && this._distM(p, loc) <= p.r);
+  },
+  arriveOn() {
+    try { const N = window.NativeApp; if (N && N.arriveStatus) return JSON.parse(N.arriveStatus()).on !== false; } catch (e) {}
+    try { return localStorage.getItem('bp_arrive_off') !== '1'; } catch (e) { return true; }
+  },
+  arrivedMap() {
+    try { const m = JSON.parse(localStorage.getItem('bp_arrived_v1') || '{}') || {}; const now = Date.now(); Object.keys(m).forEach(k => { if (+k < now - 6 * 3600000) delete m[k]; }); return m; } catch (e) { return {}; }
+  },
+  /** 앱을 열 때: 곧 울릴 알람의 목적지에 이미 와 있으면 그 알람들을 끔 (아이폰은 이것만, 안드로이드는 폰이 알람 직전에도 확인) */
+  async checkArrived() {
+    if (this._arriveBusy || !this.arriveOn() || !navigator.geolocation) return;
+    const now = Date.now(), arrived = this.arrivedMap(), todo = [];
+    (State.schedules || []).forEach(s => {
+      const tl = s && s.timeline;
+      if (!tl || !s.date || s.alarmOff) return;
+      [['prepStart', 'home'], ['homeDepart', 'home'], ['restDepart', 'rest']].forEach(([k, from]) => {
+        if (!tl[k]) return;
+        const d = State.tlAt(s, tl[k]), t = d && d.getTime();
+        if (!t || t <= now || t - now > 3 * 3600000 || arrived[t]) return;
+        const z = this.arriveZone(s, from, t);
+        if (z) todo.push({ t, z });
+      });
+    });
+    if (!todo.length) return;
+    this._arriveBusy = true;
+    try {
+      if (navigator.permissions && navigator.permissions.query) {   // 위치를 묻지는 않음 (이미 허락된 경우만)
+        const st = await navigator.permissions.query({ name: 'geolocation' }).catch(() => null);
+        if (!st || st.state !== 'granted') return;
+      } else return;
+      const pos = await new Promise(res => { try { navigator.geolocation.getCurrentPosition(p => res(p), () => res(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 120000 }); } catch (e) { res(null); } });
+      if (!pos) return;
+      const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy };
+      const hit = todo.filter(x => this.inZone(x.z, loc));
+      if (!hit.length) return;
+      const m = this.arrivedMap();
+      hit.forEach(x => { m[x.t] = 1; });
+      try { localStorage.setItem('bp_arrived_v1', JSON.stringify(m)); } catch (e) {}
+      this.autoScheduleAllAlarms();
+      U.toast(`📍 ${hit[0].z.place}에 도착해서 남은 알람을 껐어요`);
+    } finally { this._arriveBusy = false; }
+  },
+
   autoScheduleAllAlarms() {
     try { this.scheduleReminders(); } catch (e) { console.warn('reminders', e); }
     this.alarmTimeouts = this.alarmTimeouts || [];
@@ -946,18 +1026,29 @@ const Timeline = {
         }));
         const timelineJson = JSON.stringify(timelineData);
 
+        const arrived = this.arrivedMap();
         events.forEach(ev => {
           const targetTime = getTargetTime(ev.time);
           const delay = targetTime - Date.now();
           if (delay > 0 && delay < 36 * 3600000) {
+            if (arrived[targetTime]) {   // 이미 골프장(목적지)에 와 있어서 끈 알람
+              if (window.NativeApp && typeof window.NativeApp.cancelAlarm === 'function') { try { window.NativeApp.cancelAlarm(targetTime); } catch (e) {} }
+              return;
+            }
             if ((ev.isNative || ev.isPrep) && window.NativeApp) {
               if (typeof window.NativeApp.setAlarmWithData === 'function') {
                 try { window.NativeApp.setAlarmWithData(targetTime, timelineJson); } catch(e) {}
               } else if (typeof window.NativeApp.setAlarm === 'function') {
                 window.NativeApp.setAlarm(targetTime);
               }
+              // 도착하면 알림 끄기: 알람 직전 폰이 위치를 보고 목적지에 와 있으면 울리지 않음 (안드로이드)
+              if (typeof window.NativeApp.setArriveZone === 'function') {
+                const z = this.arriveZone(s, ev.time === tl.restDepart ? 'rest' : 'home', targetTime);
+                try { window.NativeApp.setArriveZone(targetTime, z ? JSON.stringify(z) : ''); } catch (e) {}
+              }
             }
             const timeoutId = setTimeout(() => {
+              if (this.arrivedMap()[targetTime]) return;
               // 앱이 잠들어 있다 늦게 깨면 지난 알람이 한꺼번에 울림 → 폰 알람이 이미 울렸으니 2분 넘게 늦으면 건너뜀
               if (window.NativeApp && Date.now() - targetTime > 2 * 60000) return;
               try {
