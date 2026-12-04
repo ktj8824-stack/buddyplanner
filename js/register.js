@@ -770,6 +770,7 @@ ${this._afterHTML()}
       const te = U.$('#r-time'); if (te) { te.textContent = this._hm(v.h, v.m); te.classList.remove('is-empty'); }
       App.closeModal(); U.haptic();
       this.updateProgress();
+      try { this._refreshAfter(); } catch (e) { }   // 12-04 점검 B25: '끝나고 어떻게 해요' 오른쪽 결과 시각(18:10 출발 등)이 티오프를 고른 뒤에도 비어 있던 문제
     };
     const today = new Date(); today.setHours(0, 0, 0, 0);
     if (v.date < today) {
@@ -1471,8 +1472,22 @@ ${this._afterHTML()}
 
   /** 라운딩 전 식사: 식당에서 만나는 시각 (비우면 티오프에 맞춰 자동) */
   setMealMeet(v) {
-    this.mealMeetTime = /^\d\d:\d\d$/.test(v || '') ? v : '';
+    const ok = /^\d\d:\d\d$/.test(v || '');
+    if (ok && this._mealMeetAfterTee(v)) {
+      // 12-04 점검 B24: '오후 6:00'처럼 티오프보다 늦은 시각을 고르면 전날 저녁으로 계산돼 기상·출발 알람이 전날로 잡히던 문제
+      this.mealMeetTime = '';
+      const i = U.$('#r-meal-meet'); if (i) i.value = this._autoMealMeet() || '';
+      U.toast(`⚠️ 티오프(${this._ampm(this.timeH, this.timeM)})보다 늦은 시각이에요. 오전·오후를 확인해 주세요`, 3500);
+      this.updateProgress(); return;
+    }
+    this.mealMeetTime = ok ? v : '';
     this.updateProgress(); U.haptic();
+  },
+  /** 만나는 시각이 같은 날 티오프보다 늦은지 (자정 넘긴 티오프의 전날 밤 식사 — 티오프 6시간 안 — 는 허용) */
+  _mealMeetAfterTee(v) {
+    if (!/^\d\d:\d\d$/.test(v || '') || this.timeH == null) return false;
+    const [a, b] = v.split(':').map(Number), m = a * 60 + b, tee = this.timeH * 60 + (this.timeM || 0);
+    return m > tee && m - tee < 1080;
   },
   /** 뒤풀이: 식당에서 만나는 시각 = '끝나고 어떻게 해요'의 '뒤풀이 장소로 바로' + 그 시각 */
   setPostMeet(v) {
@@ -1515,6 +1530,7 @@ ${this._afterHTML()}
     const [a, b] = meet.split(':').map(Number);
     const end = a * 60 + b + this.mealDuration, go = end + this._restToGolf();
     const tee = this.timeH * 60 + this.timeM, f = x => this._hm(Math.floor(((x % 1440) + 1440) % 1440 / 60), ((x % 60) + 60) % 60);
+    if (go > tee) return `⚠️ ${f(end)}에 식사 끝 → 골프장 ${f(go)} 도착이라 티오프(${f(tee)})보다 늦어요. 만나는 시간을 앞당겨 주세요`;
     return go > tee - 10 ? `⚠️ ${f(end)}에 식사 끝 → 골프장 ${f(go)} 도착이라 티오프에 빠듯해요` : `${this.mealMeetTime ? '' : '(자동) '}${meet} 식당 → ${f(end)} 식사 끝 → 골프장 ${f(go)} 도착 (티오프 ${f(tee)})`;
   },
 
@@ -1696,6 +1712,7 @@ ${this._afterHTML()}
         const display = U.$('#r-restaurant');
         display.textContent = this.mealRestaurant.name; 
         display.classList.remove('is-empty', 'empty');
+        setTimeout(() => this.updateProgress(), 0);   // 12-04 점검: 만나는 시간(자동)·안내·미리 계산을 바로 다시 그림
       }
       
       App.closeModal(); 
@@ -1728,6 +1745,7 @@ ${this._afterHTML()}
       const display = U.$('#r-restaurant');
       display.textContent = this.mealRestaurant.name; 
       display.classList.remove('is-empty', 'empty');
+      setTimeout(() => this.updateProgress(), 0);   // 12-04 점검: 만나는 시간(자동)·안내·미리 계산을 바로 다시 그림
     }
     
     App.closeModal(); 
@@ -1836,6 +1854,7 @@ ${this._afterHTML()}
       if (msg) { U.toast(msg); this._refreshSharedSteps(true); return; }
     }
     if (this.hasMeal && !this.mealRestaurant) { U.toast('⚠️ 식당을 선택하거나 식사를 끄세요'); return; }
+    if (this.hasMeal && this._mealMeetAfterTee(this.mealMeetTime)) { U.toast(`⚠️ 식당에서 만나는 시간이 티오프(${this._ampm(this.timeH, this.timeM)})보다 늦어요. 오전·오후를 확인해 주세요`, 3500); return; }
     if (this.hasPostMeal && !this.postMealRestaurant) { U.toast('⚠️ 뒤풀이 식당을 고르거나 뒤풀이를 꺼 주세요'); return; }
     // 무료 회원 일정 개수 제한 (수정은 제외)
     if (this.editIdx === null && !Billing.guardScheduleLimit()) return;

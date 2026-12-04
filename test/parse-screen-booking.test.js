@@ -7,6 +7,8 @@ const vm = require('vm');
 const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'register.js'), 'utf8');
 const ctx = { window: {}, document: {}, localStorage: { getItem() { return null; }, setItem() {} }, console };
 vm.createContext(ctx);
+// register.js 가 js/data.js 의 상수(PRE_MEAL_DEFAULT 등, 12/04 v295)를 쓰므로 앱과 같은 순서로 먼저 읽음
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8'), ctx);
 vm.runInContext(src + '\n;this.Register = Register;', ctx);
 const R = ctx.Register;
 const NOW = new Date('2026-12-02T12:00:00+09:00');
