@@ -48,9 +48,18 @@ const Login = {
             <svg width="16" height="16" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.48.83-.72 0-1.82-.81-3-.79-1.54.02-2.97.9-3.76 2.28-1.6 2.78-.41 6.9 1.15 9.16.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.78.74 2.99.72 1.24-.02 2.02-1.12 2.77-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.39-3.69zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.02.61-2.67 1.37-.59.68-1.1 1.76-.96 2.8 1.02.08 2.06-.52 2.69-1.28z"/></svg>
             Apple로 로그인
           </button>` : ''}
+          <button type="button" class="login-guest" onclick="Login.startGuest()">로그인 없이 둘러보기</button>
+          <p class="login-guest-note">먼저 써 보고, 나중에 마이 화면에서 카카오로 로그인해 저장해요</p>
         </div>
       </div>
     `;
+  },
+
+  /** 로그인 없이 둘러보기 (12/05 실사용 점검 D) — 일정은 이 기기에만 저장. 마이 화면 '로그인'으로 언제든 연결 */
+  startGuest() {
+    localStorage.setItem('bp_guest', 'true');
+    const hasOnboarded = localStorage.getItem('bp_onboarded') === 'true';
+    App.navigate(hasOnboarded ? 'home' : 'onboarding');
   },
 
   initOAuth() {
@@ -341,6 +350,7 @@ const Login = {
    */
   async finishLogin(provider, user, cloud) {
     localStorage.setItem('bp_logged_in', 'true');
+    localStorage.removeItem('bp_guest');
     localStorage.setItem('bp_provider', provider);
     localStorage.setItem('bp_user_email', user.email || '');
     // 닉네임: 기기에 이미 있으면(사용자가 바꾼 닉네임) 유지하고, 없을 때만 로그인 이름 사용.

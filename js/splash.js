@@ -53,7 +53,8 @@ const Splash = {
     }
     
     // Check login status
-    const isLoggedIn = localStorage.getItem('bp_logged_in') === 'true';
+    // 로그인했거나 '로그인 없이 둘러보기'를 골랐으면 바로 앱으로 (12/05 실사용 점검 D)
+    const isLoggedIn = localStorage.getItem('bp_logged_in') === 'true' || localStorage.getItem('bp_guest') === 'true';
     if (!isLoggedIn) {
       App.navigate('login');
       return;
