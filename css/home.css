@@ -916,3 +916,5 @@
 .glounge-week-card { margin-bottom: 14px; }
 .glounge-score-grid { margin-bottom: 14px; }
 .glounge-round-stat-card { margin-bottom: 14px; }
+/* 12/05: 연속 라운딩 날 — 오늘 라운딩 스코어 기록 작은 줄 */
+.home-done-line { display: block; margin-top: 10px; padding: 0; border: 0; background: none; color: inherit; opacity: .85; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

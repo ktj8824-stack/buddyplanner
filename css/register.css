@@ -78,7 +78,7 @@
 .search-item-info { flex: 1; min-width: 0; }
 .search-item-name { font-size: 13px; font-weight: 700; color: #0f172a; }
 .search-item-name .hl { color: #007aff; font-weight: 800; }
-.search-item-addr { font-size: 11.5px; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
+.search-item-addr { font-size: 12px; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
 
 /* ── Picker ── */
 .picker-btn {
@@ -143,7 +143,7 @@
   display: flex; align-items: center; gap: 5px;
   padding: 4px 10px; background: #eff6ff;
   border: 1px solid #dbeafe; border-radius: 6px;
-  font-size: 11.5px; font-weight: 700; color: #1d4ed8;
+  font-size: 12px; font-weight: 700; color: #1d4ed8;
 }
 .invite-tag .x {
   width: 16px; height: 16px; border-radius: 50%;

@@ -117,6 +117,19 @@ const Home = {
     App.showModal('알림', `<div class="v2-list" style="border:none;">${body}</div>`);
   },
 
+  /** 오늘 라운딩이 끝났고 바로 다음 날 일정이 있으면 오늘 일정을 돌려줌 (없으면 null) */
+  finishedToday(upcoming, today, now = new Date()) {
+    if (!upcoming || upcoming.length < 2) return null;
+    const day0 = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+    const s0 = upcoming[0];
+    if (+day0(s0.date) !== +today || +day0(upcoming[1].date) - +today !== 864e5) return null;
+    const tee = (s0.timeline && s0.timeline.teeOff) || s0.teeOff || '';
+    const end = new Date(today);
+    const m = String(tee).match(/^(\d{1,2}):(\d{2})$/);
+    if (m) end.setHours(+m[1] + 6, +m[2], 0, 0); else end.setHours(18, 0, 0, 0);
+    return now >= end ? s0 : null;
+  },
+
   render() {
     const el = U.$('#screen-home');
     if (!el) return;
@@ -141,6 +154,10 @@ const Home = {
     // 1. 다가오는 라운딩
     const upcoming = (State.schedules || []).filter(s => new Date(s.date) >= today)
       .sort((a, b) => new Date(a.date) - new Date(b.date));
+    // 12/05 (12/04 점검): 토·일 연속 라운딩 — 오늘 라운딩이 끝났고(티오프 + 6시간, 모르면 18:00) 내일 일정이 있으면
+    // 큰 카드는 내일(기상·출발)로 바꾸고, 오늘 스코어 기록은 카드 아래 작은 줄로
+    const doneToday = this.finishedToday(upcoming, today);
+    if (doneToday) upcoming.shift();
 
     // 상단 히어로: 예전 G라운지 스타일 (문구 + 미니 타임라인 + 골퍼 그림)
     const arrow = '<div class="mini-tl-arrow"><svg viewBox="0 0 24 24" width="11" height="11" stroke="currentColor" stroke-width="2.5" fill="none"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>';
@@ -207,6 +224,13 @@ const Home = {
         </div>`;
       }
     } catch (e) { lockHtml = ''; }
+    let doneLine = '';
+    if (doneToday) {
+      try {
+        const m0 = this.heroMessage(doneToday, doneToday.timeline || {}, 0, new Date(doneToday.date));
+        doneLine = `<button class="home-done-line" onclick="${m0.btnAction || "Home.openScoreForm()"}">오늘 라운딩 · ${m0.btnText || '스코어 기록하기'} ›</button>`;
+      } catch (e) { doneLine = ''; }
+    }
     const showTl = true;   // 일정이 없을 때도 출발·골프장·티오프 칸을 --:-- 로 보여 줌
     const heroHtml = `
       <div class="home-glounge-wrapper">
@@ -226,7 +250,7 @@ const Home = {
             </div>` : ''}
             <button class="glounge-pill-btn" onclick="${btnAction}">${btnText}
               <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2.5" fill="none"><polyline points="9 18 15 12 9 6"></polyline></svg>
-            </button>
+            </button>${doneLine}
           </div>
           <div class="glounge-hero-figure"><img src="img/glounge_hero_golfer.png" alt="" /></div>
         </div>
