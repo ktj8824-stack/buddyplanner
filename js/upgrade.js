@@ -194,6 +194,8 @@ const Upgrade = {
         <button onclick="Upgrade.restore()">구매 복원</button>
         <span>·</span>
         <a href="./privacy.html">개인정보처리방침</a>
+        <span>·</span>
+        <a href="./terms.html">이용약관</a>
       </div>`;
   },
 
@@ -334,7 +336,7 @@ const Upgrade = {
       <label class="upg-agree"><input type="checkbox" id="upg-agree" onchange="Upgrade.syncWebBtn()">
         <span>PRO 1개월 이용권(${price.toLocaleString()}원) 결제에 동의해요<small>다음 달에 자동으로 결제되지 않아요. 이미 PRO라면 남은 기간 뒤에 1개월이 더해져요.</small></span></label>
       <button class="btn-upg" id="upg-web-buy" onclick="Upgrade.payWeb()" disabled><span>결제창 준비 중...</span></button>
-      <div class="upg-links"><a href="./privacy.html">개인정보처리방침</a></div>`;
+      <div class="upg-links"><a href="./privacy.html">개인정보처리방침</a> · <a href="./terms.html">이용약관</a></div>`;
     this._webReady = false;
     try {
       await this._loadToss();

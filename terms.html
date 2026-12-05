@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>이용약관 | BuddyPlanner</title>
+  <meta name="description" content="BuddyPlanner 이용약관 — PRO 구독, 포인트, 커뮤니티 이용 규칙"/>
+  <link rel="icon" href="icon.svg"/>
+  <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #0a0a0f;
+      color: #e5e5ea;
+      line-height: 1.8;
+      min-height: 100vh;
+    }
+    .header {
+      background: rgba(15,15,25,0.95);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .header a {
+      color: #30d158;
+      text-decoration: none;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
+    }
+    .header a:hover { color: #4ade80; }
+    .header-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #ffffff;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+    .hero {
+      text-align: center;
+      margin-bottom: 48px;
+      padding: 40px 24px;
+      background: linear-gradient(135deg, rgba(48,209,88,0.1) 0%, rgba(10,132,255,0.1) 100%);
+      border: 1px solid rgba(48,209,88,0.2);
+      border-radius: 20px;
+    }
+    .hero-icon { font-size: 48px; margin-bottom: 16px; display: block; }
+    .hero h1 { font-size: 28px; font-weight: 800; color: #ffffff; margin-bottom: 8px; }
+    .hero p { font-size: 14px; color: #8e8e93; }
+    .section {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px;
+      padding: 28px;
+      margin-bottom: 20px;
+      transition: border-color 0.2s;
+    }
+    .section:hover { border-color: rgba(48,209,88,0.3); }
+    .section-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      background: linear-gradient(135deg, #30d158, #0a84ff);
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+      margin-right: 10px;
+      flex-shrink: 0;
+    }
+    .section h2 {
+      font-size: 18px;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+    }
+    .section p { font-size: 14px; color: #aeaeb2; margin-bottom: 12px; }
+    .section p:last-child { margin-bottom: 0; }
+    table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; }
+    thead { background: rgba(48,209,88,0.1); }
+    th { padding: 10px 14px; text-align: left; color: #30d158; font-weight: 600; border-bottom: 1px solid rgba(255,255,255,0.1); }
+    td { padding: 10px 14px; color: #aeaeb2; border-bottom: 1px solid rgba(255,255,255,0.05); vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    ul { padding-left: 0; list-style: none; }
+    ul li { font-size: 14px; color: #aeaeb2; padding: 6px 0 6px 20px; position: relative; }
+    ul li::before { content: '•'; color: #30d158; position: absolute; left: 4px; }
+    .highlight {
+      background: rgba(10,132,255,0.1);
+      border: 1px solid rgba(10,132,255,0.25);
+      border-radius: 10px;
+      padding: 14px 18px;
+      font-size: 13px;
+      color: #5ac8fa;
+      margin-top: 12px;
+    }
+    .contact-box {
+      background: linear-gradient(135deg, rgba(48,209,88,0.08), rgba(10,132,255,0.08));
+      border: 1px solid rgba(48,209,88,0.25);
+      border-radius: 16px;
+      padding: 28px;
+      text-align: center;
+      margin-top: 32px;
+    }
+    .contact-box h3 { font-size: 18px; font-weight: 700; color: #ffffff; margin-bottom: 12px; }
+    .contact-box p { font-size: 14px; color: #aeaeb2; margin-bottom: 6px; }
+    .contact-box a { color: #30d158; text-decoration: none; }
+    .footer { text-align: center; padding: 32px 24px; border-top: 1px solid rgba(255,255,255,0.06); margin-top: 48px; }
+    .footer p { font-size: 12px; color: #636366; }
+    .footer a { color: #30d158; text-decoration: none; }
+
+    /* 좁은 화면: 표를 행별 카드로 표시 */
+    body { word-break: keep-all; overflow-wrap: break-word; }
+    @media (max-width: 560px) {
+      table, tbody, tr, td { display: block; width: 100%; }
+      thead { display: none; }
+      tr { border-bottom: 1px solid rgba(255,255,255,0.08); padding: 10px 0; }
+      tr:last-child { border-bottom: none; }
+      td { border: none; padding: 3px 0; }
+      td::before { content: attr(data-label); display: block; font-size: 11px; color: #30d158; font-weight: 600; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="header">
+    <a href="index.html">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M19 12H5M12 5l-7 7 7 7"/>
+      </svg>
+      홈으로
+    </a>
+    <span class="header-title">이용약관</span>
+  </header>
+
+  <div class="container">
+
+    <div class="hero">
+      <span class="hero-icon">📄</span>
+      <h1>이용약관</h1>
+      <p>시행일: 2026년 12월 5일</p>
+    </div>
+
+    <div class="section">
+      <h2><span class="section-num">1</span>목적</h2>
+      <p>이 약관은 BuddyPlanner(버디플래너, 이하 "서비스")를 이용하는 데 필요한 서비스 운영팀(이하 "운영자")과 이용자의 권리 · 의무와 책임을 정합니다.</p>
+    </div>
+
+    <div class="section">
+      <h2><span class="section-num">2</span>서비스 내용</h2>
+      <ul>
+        <li>골프 라운딩 일정 · 출발 시각 계산 · 알람, 라운딩 기록(스코어 · 일기 · 사진)</li>
+        <li>단체 라운딩 조 편성 · 일정 공유, 커뮤니티(조인 · 카풀 모집)</li>
+        <li>AI 비서(PRO), 포인트와 럭키드로우, 광고(무료 이용자)</li>
+      </ul>
+      <p>경로 · 날씨 · 소요 시간은 외부 서비스 정보를 바탕으로 한 예상값이에요. 실제 교통 상황과 다를 수 있으니 중요한 일정은 여유를 두고 출발해 주세요.</p>
+    </div>
+
+    <div class="section">
+      <h2><span class="section-num">3</span>회원 가입과 계정</h2>
+      <p>카카오 · 구글 · Apple 계정으로 로그인해 가입해요. 로그인하지 않아도 일부 기능은 기기 안에서 쓸 수 있어요.</p>
+      <p>이용자는 언제든 앱의 <b>내 정보 &gt; 회원 탈퇴 및 데이터 삭제</b>에서 탈퇴할 수 있어요. 앱을 쓸 수 없으면 <a href="delete-account.html">계정 삭제 안내</a>를 따라 요청할 수 있어요.</p>
+    </div>
+
+    <div class="section">
+      <h2><span class="section-num">4</span>PRO 구독과 결제</h2>
+      <ul>
+        <li><b>앱 구독(아이폰 · 안드로이드)</b>: 결제는 Apple 또는 Google 계정으로 진행돼요. 구독 기간이 끝나기 24시간 전까지 해지하지 않으면 같은 기간 · 같은 가격으로 자동 갱신돼요. 해지와 환불은 아이폰 설정 &gt; Apple ID &gt; 구독, 또는 구글 플레이 &gt; 결제 및 정기 결제에서 하며 Apple · Google의 환불 정책을 따라요.</li>
+        <li><b>웹 이용권(buddyplanner.kr)</b>: 1개월 이용권이며 자동으로 다시 결제되지 않아요. 결제 후 7일 안에 PRO 기능을 쓰지 않았다면 전액 환불해 드려요. 그 밖의 환불은 「전자상거래 등에서의 소비자보호에 관한 법률」을 따라요.</li>
+        <li>가격이 바뀌면 30일 전에 알리며, 이미 결제한 기간에는 적용하지 않아요.</li>
+        <li>운영자 잘못으로 PRO 기능을 쓰지 못한 기간은 그만큼 늘리거나 환불해 드려요.</li>
+      </ul>
+    </div>
+
+    <div class="section">
+      <h2><span class="section-num">5</span>포인트와 럭키드로우</h2>
+      <ul>
+        <li>포인트는 광고 보기 등 앱 안 활동으로만 무료로 쌓이며, 돈을 받고 팔지 않아요. 현금 · 상품권으로 바꾸거나 다른 회원에게 줄 수 없어요.</li>
+        <li>럭키드로우는 회차마다 공식 규칙(응모 방법 · 기간 · 경품 · 당첨자 수 · 추첨 방법 · 경품 받는 방법)을 앱 안에 공개해요.</li>
+        <li>럭키드로우는 Apple 또는 Google이 후원하거나 관련된 것이 아니에요.</li>
+        <li>여러 계정 · 앱 변조 등 부정한 방법으로 얻은 포인트와 당첨은 취소할 수 있어요.</li>
+      </ul>
+    </div>
+
+    <div class="section">
+      <h2><span class="section-num">6</span>커뮤니티와 이용자 글</h2>
+      <p>이용자가 올린 글의 책임은 작성자에게 있어요. 다음 글은 알림 없이 숨기거나 지울 수 있고, 반복하면 이용을 제한할 수 있어요.</p>
+      <ul>
+        <li>욕설 · 차별 · 음란 · 폭력적인 내용, 다른 사람을 괴롭히거나 개인정보를 드러내는 글</li>
+        <li>광고 · 도박 · 불법 거래 등 법을 어기는 글, 사칭</li>
+      </ul>
+      <p>부적절한 글과 사용자는 앱 안에서 <b>신고 · 차단</b>할 수 있으며, 신고가 쌓인 글은 자동으로 숨겨지고, 운영자가 확인해 조치해요.</p>
+    </div>
+
+    <div class="section">
+      <h2><span class="section-num">7</span>AI 비서</h2>
+      <p>AI 비서의 답변은 틀릴 수 있어요. 일정 · 스코어를 바꾸기 전에 꼭 확인해 주세요. 부적절한 답변은 답변 아래 신고 버튼으로 알려 주세요.</p>
+    </div>
+
+    <div class="section">
+      <h2><span class="section-num">8</span>이용자의 의무</h2>
+      <p>다른 사람의 계정을 쓰거나, 서비스를 변조 · 자동화 도구로 이용하거나, 서버에 과한 부담을 주는 행위를 해서는 안 돼요.</p>
+    </div>
+
+    <div class="section">
+      <h2><span class="section-num">9</span>책임의 한계</h2>
+      <p>운영자는 천재지변, 통신 장애, 휴대폰 설정(알림 · 배터리 절약 등)처럼 운영자가 막을 수 없는 이유로 생긴 손해에는 책임지지 않아요. 다만 운영자의 고의 또는 중대한 과실로 생긴 손해는 예외예요.</p>
+    </div>
+
+    <div class="section">
+      <h2><span class="section-num">10</span>개인정보</h2>
+      <p>개인정보 처리는 <a href="privacy.html">개인정보처리방침</a>을 따릅니다.</p>
+    </div>
+
+    <div class="section">
+      <h2><span class="section-num">11</span>약관 변경과 분쟁</h2>
+      <p>약관이 바뀌면 시행 7일 전(이용자에게 불리한 변경은 30일 전)부터 앱 또는 이 페이지에 알려요. 이 약관은 대한민국 법을 따르며, 분쟁은 민사소송법에 따른 관할 법원에서 해결해요.</p>
+    </div>
+
+    <div class="contact-box">
+      <h3>📮 문의</h3>
+      <p>BuddyPlanner 운영팀</p>
+      <p>서비스명: BuddyPlanner (버디플래너)</p>
+      <p>웹사이트: <a href="https://buddyplanner.kr">buddyplanner.kr</a></p>
+      <p>이메일: <a href="mailto:privacy@buddyplanner.kr">privacy@buddyplanner.kr</a></p>
+    </div>
+
+  </div>
+
+  <footer class="footer">
+    <p>© 2026 BuddyPlanner. All rights reserved. &nbsp;|&nbsp; <a href="privacy.html">개인정보처리방침</a> &nbsp;|&nbsp; <a href="terms.html">이용약관</a> &nbsp;|&nbsp; <a href="delete-account.html">계정 삭제</a></p>
+  </footer>
+
+</body>
+</html>

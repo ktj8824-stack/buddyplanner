@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>계정 삭제 안내 | BuddyPlanner</title>
+  <meta name="description" content="BuddyPlanner 계정과 데이터 삭제 방법"/>
+  <link rel="icon" href="icon.svg"/>
+  <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #0a0a0f;
+      color: #e5e5ea;
+      line-height: 1.8;
+      min-height: 100vh;
+    }
+    .header {
+      background: rgba(15,15,25,0.95);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .header a {
+      color: #30d158;
+      text-decoration: none;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
+    }
+    .header a:hover { color: #4ade80; }
+    .header-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #ffffff;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+    .hero {
+      text-align: center;
+      margin-bottom: 48px;
+      padding: 40px 24px;
+      background: linear-gradient(135deg, rgba(48,209,88,0.1) 0%, rgba(10,132,255,0.1) 100%);
+      border: 1px solid rgba(48,209,88,0.2);
+      border-radius: 20px;
+    }
+    .hero-icon { font-size: 48px; margin-bottom: 16px; display: block; }
+    .hero h1 { font-size: 28px; font-weight: 800; color: #ffffff; margin-bottom: 8px; }
+    .hero p { font-size: 14px; color: #8e8e93; }
+    .section {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px;
+      padding: 28px;
+      margin-bottom: 20px;
+      transition: border-color 0.2s;
+    }
+    .section:hover { border-color: rgba(48,209,88,0.3); }
+    .section-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      background: linear-gradient(135deg, #30d158, #0a84ff);
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+      margin-right: 10px;
+      flex-shrink: 0;
+    }
+    .section h2 {
+      font-size: 18px;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+    }
+    .section p { font-size: 14px; color: #aeaeb2; margin-bottom: 12px; }
+    .section p:last-child { margin-bottom: 0; }
+    table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; }
+    thead { background: rgba(48,209,88,0.1); }
+    th { padding: 10px 14px; text-align: left; color: #30d158; font-weight: 600; border-bottom: 1px solid rgba(255,255,255,0.1); }
+    td { padding: 10px 14px; color: #aeaeb2; border-bottom: 1px solid rgba(255,255,255,0.05); vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    ul { padding-left: 0; list-style: none; }
+    ul li { font-size: 14px; color: #aeaeb2; padding: 6px 0 6px 20px; position: relative; }
+    ul li::before { content: '•'; color: #30d158; position: absolute; left: 4px; }
+    .highlight {
+      background: rgba(10,132,255,0.1);
+      border: 1px solid rgba(10,132,255,0.25);
+      border-radius: 10px;
+      padding: 14px 18px;
+      font-size: 13px;
+      color: #5ac8fa;
+      margin-top: 12px;
+    }
+    .contact-box {
+      background: linear-gradient(135deg, rgba(48,209,88,0.08), rgba(10,132,255,0.08));
+      border: 1px solid rgba(48,209,88,0.25);
+      border-radius: 16px;
+      padding: 28px;
+      text-align: center;
+      margin-top: 32px;
+    }
+    .contact-box h3 { font-size: 18px; font-weight: 700; color: #ffffff; margin-bottom: 12px; }
+    .contact-box p { font-size: 14px; color: #aeaeb2; margin-bottom: 6px; }
+    .contact-box a { color: #30d158; text-decoration: none; }
+    .footer { text-align: center; padding: 32px 24px; border-top: 1px solid rgba(255,255,255,0.06); margin-top: 48px; }
+    .footer p { font-size: 12px; color: #636366; }
+    .footer a { color: #30d158; text-decoration: none; }
+
+    /* 좁은 화면: 표를 행별 카드로 표시 */
+    body { word-break: keep-all; overflow-wrap: break-word; }
+    @media (max-width: 560px) {
+      table, tbody, tr, td { display: block; width: 100%; }
+      thead { display: none; }
+      tr { border-bottom: 1px solid rgba(255,255,255,0.08); padding: 10px 0; }
+      tr:last-child { border-bottom: none; }
+      td { border: none; padding: 3px 0; }
+      td::before { content: attr(data-label); display: block; font-size: 11px; color: #30d158; font-weight: 600; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="header">
+    <a href="index.html">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M19 12H5M12 5l-7 7 7 7"/>
+      </svg>
+      홈으로
+    </a>
+    <span class="header-title">계정 삭제 안내</span>
+  </header>
+
+  <div class="container">
+
+    <div class="hero">
+      <span class="hero-icon">🗑️</span>
+      <h1>계정 삭제 안내</h1>
+      <p>버디플래너 계정과 데이터를 지우는 방법</p>
+    </div>
+
+    <div class="section">
+      <h2><span class="section-num">1</span>앱에서 바로 지우기</h2>
+      <p>버디플래너 앱 &gt; <b>내 정보</b> &gt; 맨 아래 <b>회원 탈퇴 및 데이터 삭제</b>를 누르면 바로 지워져요. Apple로 가입했다면 Apple 연결도 함께 끊어요.</p>
+    </div>
+
+    <div class="section">
+      <h2><span class="section-num">2</span>앱을 지웠거나 로그인이 안 될 때</h2>
+      <p><a href="mailto:privacy@buddyplanner.kr?subject=%EB%B2%84%EB%94%94%ED%94%8C%EB%9E%98%EB%84%88%20%EA%B3%84%EC%A0%95%20%EC%82%AD%EC%A0%9C%20%EC%9A%94%EC%B2%AD">privacy@buddyplanner.kr</a> 로 가입한 계정(카카오 · 구글 · Apple)과 닉네임을 적어 <b>"버디플래너 계정 삭제 요청"</b>이라고 보내 주세요. 본인 확인 뒤 7일 안에 지우고 답장드려요.</p>
+    </div>
+
+    <div class="section">
+      <h2><span class="section-num">3</span>지워지는 정보</h2>
+      <ul>
+        <li>계정(이름 · 이메일 · 회원 식별자), 라운딩 일정 · 스코어 · 일기 · 사진, AI 비서 대화, 설정</li>
+        <li>식당 평가, 포인트 · 럭키드로우 응모 내역, 당첨자 배송 정보</li>
+        <li>단체 라운딩 일정 · 참가자 정보, 커뮤니티 글 · 신청 · 신고 · 차단 내역</li>
+      </ul>
+    </div>
+
+    <div class="section">
+      <h2><span class="section-num">4</span>남는 정보</h2>
+      <ul>
+        <li>구독 결제 기록: 「전자상거래 등에서의 소비자보호에 관한 법률」에 따라 5년간 보관 (Google Play · Apple · RevenueCat)</li>
+        <li>PRO 구독은 탈퇴해도 자동으로 해지되지 않아요. 아이폰 설정 &gt; Apple ID &gt; 구독, 또는 구글 플레이 &gt; 결제 및 정기 결제에서 해지해 주세요.</li>
+      </ul>
+    </div>
+
+    <div class="contact-box">
+      <h3>📮 문의</h3>
+      <p>BuddyPlanner 운영팀</p>
+      <p>서비스명: BuddyPlanner (버디플래너)</p>
+      <p>웹사이트: <a href="https://buddyplanner.kr">buddyplanner.kr</a></p>
+      <p>이메일: <a href="mailto:privacy@buddyplanner.kr">privacy@buddyplanner.kr</a></p>
+    </div>
+
+  </div>
+
+  <footer class="footer">
+    <p>© 2026 BuddyPlanner. All rights reserved. &nbsp;|&nbsp; <a href="privacy.html">개인정보처리방침</a> &nbsp;|&nbsp; <a href="terms.html">이용약관</a> &nbsp;|&nbsp; <a href="delete-account.html">계정 삭제</a></p>
+  </footer>
+
+</body>
+</html>
