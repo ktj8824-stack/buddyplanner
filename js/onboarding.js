@@ -78,6 +78,14 @@ const Onboarding = {
       const savedName = localStorage.getItem('bp_user_name');
       if (savedName) nickInput.value = savedName;
     }
+
+    // 실사용 2차 ③: 받은 라운딩 링크로 먼저 저장하면서 넣은 집 · 회사 주소는 그대로 가져와요 (두 번 묻지 않게)
+    const show = (id, obj) => { const el = U.$(id); if (el && obj && obj.name) el.innerHTML = `<div style="font-size:15px; font-weight:700; color:var(--text-100); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding: 0 4px;">${U.esc ? U.esc(obj.name) : obj.name}</div>`; };
+    const load = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' && v.name ? v : null; } catch (e) { return null; } };
+    const home = load('bp_home'), office = load('bp_office');
+    if (home) { this.homeObj = home; show('#ob-home-container', home); }
+    if (office) { this.officeObj = office; show('#ob-office-container', office); }
+    if (home || office) { const h = U.$('.ob-hint'); if (h) h.textContent = '먼저 넣어 두신 주소를 가져왔어요. 바꾸려면 눌러서 다시 찾아요.'; }
   },
 
   injectFonts() {
