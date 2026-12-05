@@ -169,7 +169,25 @@ const Profile = {
         <p class="al-sheet-hint">예약된 알람 ${s.n}개 중 가까운 ${s.next.length}개예요. 놓치면 1·2분 뒤 한 번씩 더 울려요.</p>`;
     }
     App.showModal('예약된 알람', `<div class="al-sheet">${body}
+      ${this.arriveRow()}
       <button class="btn-ghost" style="width:100%;margin-top:4px;" onclick="App.closeModal();Profile.previewAlarm()">알람 소리 미리 듣기</button></div>`);
+  },
+
+  /** 도착하면 알림 끄기 (안드로이드 앱): 골프장에 먼저 와 있으면 출발 알람을 울리지 않음 */
+  arriveRow() {
+    let st = null;
+    try { const N = window.NativeApp; st = N && N.arriveStatus ? JSON.parse(N.arriveStatus()) : null; } catch (e) {}
+    if (!st) return '';
+    const need = st.on && !st.bgLocation;
+    const sub = !st.on ? '꺼져 있어요 — 골프장에 먼저 와 있어도 알람이 울려요' : need ? "위치를 '항상 허용'으로 바꿔야 해요 — 눌러서 설정" : '켜져 있어요 — 골프장에 먼저 와 있으면 출발 알람을 울리지 않아요';
+    return `<button class="btn-ghost" style="width:100%;margin-bottom:8px;text-align:left;" onclick="Profile.toggleArrive()">📍 도착하면 알림 끄기 <b>${st.on ? 'ON' : 'OFF'}</b><br><small style="${need ? 'color:#d9534f' : ''}">${sub}</small></button>`;
+  },
+  toggleArrive() {
+    let st = null;
+    try { st = JSON.parse(NativeApp.arriveStatus()); } catch (e) { return; }
+    NativeApp.arriveSet(!(st.on && st.bgLocation));   // 켜져 있는데 권한이 없으면 권한부터
+    App.closeModal();
+    setTimeout(() => { try { Timeline.autoScheduleAllAlarms(); } catch (e) {} }, 600);
   },
 
   openNotifSettings() {

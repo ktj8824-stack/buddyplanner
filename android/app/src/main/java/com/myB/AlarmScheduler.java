@@ -85,6 +85,7 @@ public final class AlarmScheduler {
     /** 알람이 울린 뒤 기록에서 지웁니다. */
     public static void forget(Context context, int requestCode) {
         prefs(context).edit().remove(String.valueOf(requestCode)).apply();
+        ArriveCheck.removeZone(context, requestCode);
     }
 
     /**
