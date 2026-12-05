@@ -433,6 +433,7 @@ const AIAgent = {
       try { if (typeof Timeline !== 'undefined') Timeline.autoScheduleAllAlarms(); } catch (e) {}
       this._finish(msg, a, 'done');
       U.toast('🗑️ 일정을 삭제했어요.');
+      if (typeof Calendar !== 'undefined' && Calendar.offerCancelNotice) Calendar.offerCancelNotice(s);
       return;
     }
     const next = Object.assign({}, s);

@@ -183,7 +183,52 @@ const Calendar = {
     State.schedules = State.schedules.filter(x => !list.includes(x));
     State.saveSchedules();
     U.toast(list.length > 1 ? `🗑️ 반복 일정 ${list.length}개를 삭제했어요.` : '🗑️ 일정이 삭제되었습니다.');
+    this.offerCancelNotice(s);
     return list.length;
+  },
+
+  /** 12/04 점검 3번: 다가오는 라운딩을 지우면(비로 취소 등) 동반자에게 보낼 취소 문자 초안을 띄워 줌. 지난 일정은 묻지 않음 */
+  offerCancelNotice(s, now) {
+    if (!s || !s.date || !this.isUpcoming(s, now)) return false;
+    setTimeout(() => {
+      const bg = App.showModal('동반자에게 취소를 알릴까요?', `
+        <div class="pay-success" style="padding-top:var(--sp-2);">
+          <p>${U.esc((s.course && s.course.name) || '라운딩')} ${U.esc(U.fmtDateShort(new Date(s.date)))} 일정을 지웠어요. 보낼 글을 만들어 드릴게요.</p>
+          <button class="btn-primary" id="cx-rain" style="width:100%; margin-bottom:var(--sp-2);">☔ 비 때문에 취소 알리기</button>
+          <button class="btn-ghost" id="cx-other" style="width:100%; margin-bottom:var(--sp-2);">다른 이유로 취소 알리기</button>
+          <button class="btn-ghost" id="cx-no" style="width:100%;">안 알릴게요</button>
+        </div>`);
+      if (!bg) return;
+      const open = (rain) => {
+        if (typeof Timeline === 'undefined' || !Timeline.openLateShare) { App.closeModal(); return; }
+        (Timeline._lateMsg || (Timeline._lateMsg = {})).cancel = { who: '동반자', title: '취소 알리기', msg: this.cancelNoticeMsg(s, rain) };
+        Timeline.openLateShare('cancel');
+      };
+      bg.querySelector('#cx-rain').onclick = () => open(true);
+      bg.querySelector('#cx-other').onclick = () => open(false);
+      bg.querySelector('#cx-no').onclick = () => App.closeModal();
+    }, 350);
+    return true;
+  },
+
+  /** 오늘 이후(오늘 포함)의 라운딩인지 */
+  isUpcoming(s, now) {
+    const d = new Date(s.date); d.setHours(0, 0, 0, 0);
+    const t = now ? new Date(now) : new Date(); t.setHours(0, 0, 0, 0);
+    return d.getTime() >= t.getTime();
+  },
+
+  /** 동반자에게 보낼 취소 글 (받는 사람이 누구든 쓸 수 있는 존댓말, 보내기 전에 고칠 수 있음) */
+  cancelNoticeMsg(s, rain, now) {
+    const d = new Date(s.date); d.setHours(0, 0, 0, 0);
+    const t = now ? new Date(now) : new Date(); t.setHours(0, 0, 0, 0);
+    const diff = Math.round((d - t) / 864e5);
+    const day = diff === 0 ? '오늘' : diff === 1 ? '내일' : `${d.getMonth() + 1}/${d.getDate()}(${'일월화수목금토'[d.getDay()]})`;
+    const name = String((s.course && s.course.name) || '').trim();
+    const what = `${day}${s.teeOff ? ' ' + s.teeOff : ''}${name ? ' ' + name : ''} 라운딩`;
+    return rain
+      ? `${what}은 비 예보 때문에 취소하겠습니다. 양해 부탁드리고, 날 좋을 때 다시 잡겠습니다.`
+      : `${what}은 사정이 생겨 취소하겠습니다. 양해 부탁드리고, 다시 날 잡아 연락드리겠습니다.`;
   },
 
   prevMonth() {
