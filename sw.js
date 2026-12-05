@@ -1,8 +1,10 @@
-const CACHE_NAME = 'buddyplanner-v301-cache';
+const CACHE_NAME = 'buddyplanner-v302-cache';
 const ASSETS = [
   './',
   './index.html',
   './privacy.html',
+  './terms.html',
+  './delete-account.html',
   './manifest.json',
   './icon.svg',
   './icon-192.png',

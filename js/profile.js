@@ -104,6 +104,7 @@ const Profile = {
           <div class="v2-list">
             ${this.canAdmin() ? `<button class="v2-li" onclick="Profile.openAdmin()"><span class="k" style="font-weight:700;">[대표님 전용] 버디마켓 관리자 모드</span>${chev}</button>` : ''}
             <a class="v2-li" href="./privacy.html" style="text-decoration:none;"><span class="k">개인정보처리방침</span>${chev}</a>
+            <a class="v2-li" href="./terms.html" style="text-decoration:none;"><span class="k">이용약관</span>${chev}</a>
             ${showLogout ? `<button class="v2-li" id="v2-logout" onclick="Profile.logout()"><span class="k">로그아웃</span></button>` : `<button class="v2-li" onclick="App.navigate('login')"><span class="k">로그인</span>${chev}</button>`}
           </div>
           <button class="v2-quit" onclick="Profile.deleteAllData()">회원 탈퇴 및 데이터 삭제</button>
@@ -313,7 +314,7 @@ const Profile = {
 
   /**
    * 회원 탈퇴: 기기에 저장된 모든 데이터 삭제 + 소셜 로그인 연결 해제 + 예약된 알람 취소.
-   * (BuddyPlanner는 서버에 개인정보를 저장하지 않으므로 기기 데이터 삭제로 탈퇴가 완료됩니다)
+   * 로그인한 경우 서버(클라우드)의 계정·데이터·사진도 함께 지움 (Cloud.deleteAccount). 웹 안내: delete-account.html
    */
   async deleteAllData() {
     const proNote = State.isPro

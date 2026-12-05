@@ -82,6 +82,37 @@ $PB_ -c "Delete :NSPhotoLibraryUsageDescription" "$PL" 2>/dev/null || true
 $PB_ -c "Add :NSPhotoLibraryUsageDescription string 스코어카드 사진을 기록에 붙이거나 AI 비서에게 보내려면 사진 접근이 필요해요." "$PL"
 $PB_ -c "Delete :NSCameraUsageDescription" "$PL" 2>/dev/null || true
 $PB_ -c "Add :NSCameraUsageDescription string 스코어카드를 바로 찍어 기록하려면 카메라가 필요해요." "$PL"
+# 마이크: AI 비서 음성 입력 (문구가 없으면 마이크를 쓰는 순간 앱이 꺼짐) — 2026-12-05 스토어 점검
+$PB_ -c "Delete :NSMicrophoneUsageDescription" "$PL" 2>/dev/null || true
+$PB_ -c "Add :NSMicrophoneUsageDescription string AI 비서에게 말로 일정이나 스코어를 알려 줄 때 마이크를 써요." "$PL"
+# 위치: 단체 라운딩 · 알람 때 지금 있는 곳에서 골프장까지 시간 계산 (문구가 없으면 위치를 못 받음)
+$PB_ -c "Delete :NSLocationWhenInUseUsageDescription" "$PL" 2>/dev/null || true
+$PB_ -c "Add :NSLocationWhenInUseUsageDescription string 지금 있는 곳에서 골프장까지 걸리는 시간을 계산하려면 위치가 필요해요." "$PL"
+# 홈 화면 이름
+$PB_ -c "Set :CFBundleDisplayName 버디플래너" "$PL" 2>/dev/null || $PB_ -c "Add :CFBundleDisplayName string 버디플래너" "$PL"
+# Apple 로그인 권한: js/config.js 의 APPLE_LOGIN 이 true 일 때만 넣음 (카카오 · 구글 로그인이 있으면 애플 심사 4.8 에 따라 필요)
+APPLE_ON=$(node -e "global.window={};eval(require('fs').readFileSync('js/config.js','utf8'));process.stdout.write((window.APP_CONFIG||{}).APPLE_LOGIN?'1':'')")
+if [ -n "$APPLE_ON" ]; then
+  cat > ios/App/App/App.entitlements <<'ENT'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
+</dict>
+</plist>
+ENT
+  if ! grep -q "CODE_SIGN_ENTITLEMENTS = App/App.entitlements" "$PB"; then
+    sed -i '' "s/\(PRODUCT_BUNDLE_IDENTIFIER = $BUNDLE_ID;\)/\1\\
+				CODE_SIGN_ENTITLEMENTS = App\/App.entitlements;/g" "$PB"
+  fi
+  echo "   Apple 로그인 권한 넣음"
+else
+  echo "   ⚠️ APPLE_LOGIN 이 꺼져 있어요 — 카카오 · 구글 로그인만 있으면 애플 심사(4.8)에서 거절될 수 있어요"
+fi
 # 표준 암호화(HTTPS)만 사용 → 앱 올릴 때 수출 규정 질문 생략
 $PB_ -c "Delete :ITSAppUsesNonExemptEncryption" "$PL" 2>/dev/null || true
 $PB_ -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PL"

@@ -815,8 +815,12 @@ const Timeline = {
     return [tl.prepStart, tl.homeDepart, tl.restDepart].filter(Boolean).map(timeStr => State.tlAt(s, timeStr).getTime());
   },
 
-  /** 출발 알림 팝업(다른 앱 위에 표시)은 원하는 사용자에게만, 최초 1회 안내 */
+  /** 출발 알림 팝업(다른 앱 위에 표시)은 원하는 사용자에게만, 최초 1회 안내
+   *  2026-12-05 스토어 점검: '다른 앱 위에 표시'(SYSTEM_ALERT_WINDOW) 권한을 앱에서 뺌 → 안내도 띄우지 않음.
+   *  다시 쓰려면 AndroidManifest.xml 에 권한을 넣고 아래 OVERLAY_OFF 를 false 로. */
+  OVERLAY_OFF: true,
   offerOverlayPopup() {
+    if (this.OVERLAY_OFF) return;
     const na = window.NativeApp;
     if (!na || typeof na.canDrawOverlays !== 'function' || na.canDrawOverlays()) return;
     if (localStorage.getItem('bp_overlay_offered') === 'true') return;
