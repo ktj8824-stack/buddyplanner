@@ -418,6 +418,7 @@ const Profile = {
       }
 
       localStorage.removeItem('bp_logged_in');
+      localStorage.removeItem('bp_guest');
       localStorage.removeItem('bp_provider');
       localStorage.removeItem('bp_user_name');
       localStorage.removeItem('bp_user_email');
