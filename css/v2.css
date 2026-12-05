@@ -955,7 +955,7 @@ body.has-admob.ad-visible .v2-cm-fab { bottom: calc(var(--admob-h, 123px) + var(
 .r-recent { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .r-recent button { min-width: 0; border: 1.5px solid #e2e8f0; background: #fff; border-radius: 14px; padding: 9px 6px 8px; text-align: center; color: #0f172a; }
 .r-recent button b { display: block; font-size: 13.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.r-recent button small { display: block; font-size: 11px; color: #94a3b8; margin-top: 2px; }
+.r-recent button small { display: block; font-size: 12px; color: #94a3b8; margin-top: 2px; }
 .r-recent button.on { background: var(--navy, #0f1f3d); border-color: var(--navy, #0f1f3d); color: #fff; }
 .r-recent button.on small { color: #cbd5e1; }
 .r-dt { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; background: #f1f5f9; border: 0; border-radius: 16px; padding: 12px 16px; color: #0f172a; }
@@ -996,3 +996,5 @@ body.has-admob.ad-visible .v2-cm-fab { bottom: calc(var(--admob-h, 123px) + var(
 .r-meal-row .r-meet-at b { font-size: 1.03rem; text-overflow: clip; }
 .r-meal-row .r-meet-at b small { font-size: 0.72rem; font-weight: 700; color: var(--v2-sub); margin-right: 3px; }
 .r-meet-at input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; margin: 0; padding: 0; cursor: pointer; -webkit-appearance: none; appearance: none; font-size: 16px; }
+/* 12/05 (12/04 점검): 검색 칸을 누르면 화면 위로 올려 결과가 아이폰 자판에 가리지 않게 (위 머리줄 높이만큼 띄움) */
+#screen-register .search-wrap { scroll-margin-top: 70px; }

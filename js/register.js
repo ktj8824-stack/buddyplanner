@@ -349,7 +349,7 @@ ${this._sharedCardHTML()}
             <div class="search-wrap" style="position:relative;">
               <div class="v2-search">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#475569" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input type="text" id="r-search" placeholder="${K.ph || '골프장 이름으로 검색'}" autocomplete="off"/>
+                <input type="text" id="r-search" placeholder="${K.ph || '골프장 이름으로 검색'}" autocomplete="off" onfocus="setTimeout(() => { const w = this.closest('.search-wrap'); if (w) w.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 300)"/>
               </div>
               <div class="search-drop" id="r-results"></div>
             </div>
