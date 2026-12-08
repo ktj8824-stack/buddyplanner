@@ -130,6 +130,37 @@ const Home = {
     return now >= end ? s0 : null;
   },
 
+  /** 비 예보 한 줄 채우기: 티오프부터 4시간 중 가장 높은 비 확률이 60% 이상일 때만 (30분 동안 다시 받지 않음) */
+  /** 취소된 단체 모임 알림 확인 → 다시 안 보임 (일정은 캘린더에 '취소됨'으로 남음) */
+  seenCancel(idx) {
+    const s = State.schedules[idx];
+    if (s && s.groupCancelled) { s.groupCancelled.seen = true; State.saveSchedules(); }
+    this.render();
+  },
+  RAIN_MIN: 60,
+  _rainC: {},
+  _fillRain(s, dd) {
+    if (typeof WeatherAPI === 'undefined' || !WeatherAPI.fetchRoundForecast) return;
+    if (typeof Billing !== 'undefined' && Billing.hasPro && !Billing.hasPro()) return;   // 라운딩 당일 예보는 PRO 기능 (골프장 날씨 보기와 같게)
+    const key = [s.date, s.teeOff, s.course.lat, s.course.lng].join('|');
+    const show = (f) => {
+      const el = document.getElementById('home-rain');
+      if (!el || !f || !Array.isArray(f.hours) || !f.hours.length) return;
+      const top = f.hours.reduce((a, b) => (b.pop > a.pop ? b : a), f.hours[0]);
+      if (!(top.pop >= this.RAIN_MIN)) return;
+      const h = parseInt(top.time, 10);
+      el.innerHTML = `<span class="home-rain-ico">☔</span><span class="home-rain-t">${dd === 0 ? '오늘' : '내일'} ${h}시 비 ${top.pop}% · 골프장 운영 여부 확인</span><span class="home-rain-go">날씨 ›</span>`;
+      el.hidden = false;
+    };
+    const c = this._rainC[key];
+    if (c && Date.now() - c.t < 30 * 60000) { if (c.f) setTimeout(() => show(c.f), 0); return; }
+    this._rainC[key] = { t: Date.now(), f: null };
+    WeatherAPI.fetchRoundForecast(s.course.lat, s.course.lng, s.date, s.teeOff).then(f => {
+      this._rainC[key] = { t: Date.now(), f: f && f.hours ? f : null };
+      show(f);
+    }).catch(() => {});
+  },
+
   render() {
     const el = U.$('#screen-home');
     if (!el) return;
@@ -152,7 +183,9 @@ const Home = {
     };
 
     // 1. 다가오는 라운딩
-    const upcoming = (State.schedules || []).filter(s => new Date(s.date) >= today)
+    // 12/08: 총무가 취소한 단체 모임으로 받은 일정은 큰 카드에서 빼고 아래 한 줄로 알림
+    const cxList = (State.schedules || []).filter(s => s && s.groupCancelled && !s.groupCancelled.seen && new Date(s.date) >= today);
+    const upcoming = (State.schedules || []).filter(s => new Date(s.date) >= today && !(s && s.groupCancelled))
       .sort((a, b) => new Date(a.date) - new Date(b.date));
     // 12/05 (12/04 점검): 토·일 연속 라운딩 — 오늘 라운딩이 끝났고(티오프 + 6시간, 모르면 18:00) 내일 일정이 있으면
     // 큰 카드는 내일(기상·출발)로 바꾸고, 오늘 스코어 기록은 카드 아래 작은 줄로
@@ -191,7 +224,7 @@ const Home = {
       const ymdOf = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
       const mine = new Set((State.schedules || []).map(x => x && x.groupCode).filter(Boolean));
       const list = (typeof Group !== 'undefined' && Group.cachedList) ? Group.cachedList() : [];
-      grp = list.filter(x => x && x.code && x.round_date && x.round_date >= ymdOf(today) && !mine.has(x.code) && x.my_status !== 'no')   // 불참으로 답한 단체 라운딩은 안내하지 않음
+      grp = list.filter(x => x && x.code && x.round_date && x.round_date >= ymdOf(today) && !mine.has(x.code) && x.my_status !== 'no' && !(Group.isCancelled && Group.isCancelled(x.code)))   // 불참으로 답한 단체 라운딩은 안내하지 않음
         .sort((x, y) => String(x.round_date).localeCompare(String(y.round_date)) || String(x.tee_off || '').localeCompare(String(y.tee_off || '')))[0] || null;
       // 같은 날이거나 더 이른 내 일정이 있으면 내 일정이 먼저
       if (grp && upcoming.length && ymdOf(new Date(upcoming[0].date)) <= grp.round_date) grp = null;
@@ -205,6 +238,13 @@ const Home = {
       btnAction = `Group.openCode(${U.jsq(grp.code)})`;
       dep = '--:--'; arr = '--:--'; tee = '--:--'; etaHtml = ''; pick = '';
     }
+    // 12/08: 취소된 단체 모임 확인 (5분에 한 번) — 바뀌면 알람 끄고 홈을 다시 그림
+    try {
+      if (typeof Group !== 'undefined' && Group.syncCancelled && Date.now() - (this._cxAt || 0) > 5 * 60 * 1000) {
+        this._cxAt = Date.now();
+        Group.syncCancelled().then(ch => { if (ch && State.screen === 'home') this.render(); }).catch(() => {});
+      }
+    } catch (e) { /* */ }
     // 단체 목록은 가끔 서버에서 새로 받아 둠 (바뀌었으면 홈을 다시 그림)
     try {
       if (typeof Group !== 'undefined' && Group.refreshListQuiet && Group.signedIn && Group.signedIn() && Date.now() - (this._grpAt || 0) > 5 * 60 * 1000) {
@@ -214,6 +254,28 @@ const Home = {
       }
     } catch (e) { /* */ }
     // 단체 링크로 받은 일정인데 로그인 안 함 → 알람이 안 울린다는 걸 홈에서도 알려 줌 (타임라인과 같은 안내)
+    // 12/08 점검: 라운딩 전날·당일(티오프 전) 골프장 비 예보가 60% 이상이면 큰 카드 아래 한 줄 (실제 예보 — 골프장 날씨 보기와 같은 곳)
+    let rainHtml = '';
+    try {
+      const s0 = !grp && upcoming[0];
+      if (s0 && kindOf(s0) === 'round') {
+        const tg0 = new Date(s0.date); tg0.setHours(0, 0, 0, 0);
+        const dd = Math.round((tg0 - today) / 864e5);
+        const tee0 = State.tlAt ? State.tlAt(s0, s0.teeOff) : null;
+        if ((dd === 1 || (dd === 0 && (!tee0 || Date.now() < tee0.getTime()))) && s0.course && s0.course.lat) {
+          rainHtml = `<button type="button" class="home-rain" id="home-rain" hidden onclick="App.showWeather(${State.schedules.indexOf(s0)})"></button>`;
+          this._fillRain(s0, dd);
+        }
+      }
+    } catch (e) { rainHtml = ''; }
+    let cxHtml = '';
+    if (cxList.length) {
+      const c = cxList[0], ci = State.schedules.indexOf(c);
+      cxHtml = `<div class="v2-alarm-box off home-cx" id="home-cx">
+          <div><b>🚫 ${U.esc(U.fmtDateShort(new Date(c.date)))} ${U.esc((c.course && c.course.name) || '단체')} 모임이 취소됐어요</b><small>총무가 취소했어요 · 이 모임 알람은 꺼 두었어요</small></div>
+          <button class="v2-btn-line sm" onclick="Home.seenCancel(${ci})">확인</button>
+        </div>`;
+    }
     let lockHtml = '';
     try {
       const s0 = !grp && upcoming[0];
@@ -310,7 +372,7 @@ const Home = {
         ${heroHtml}
         <div class="home-glounge-sheet v2-home-sheet">
         <div class="v2-home-body">
-          ${lockHtml}
+          ${cxHtml}${rainHtml}${lockHtml}
           <div class="v2-new-pair">
             <div class="v2-new-card" onclick="App.navigate('register')">
               <div class="v2-new-ico img"><img src="img/icons/register.png?v=1" alt=""></div>

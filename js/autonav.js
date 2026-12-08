@@ -107,7 +107,17 @@ const AutoNav = {
     const legs = [];
     const first = meet || rest || course;
     legs.push({ key: 'depart', dep: tl.homeDepart, from: home, to: first, label: meet ? '모임장소로 출발' : rest ? '식당으로 출발' : '골프장으로 출발' });
-    if (meet) legs.push({ key: 'meetDepart', dep: tl.meetDepart, from: meet, to: rest || course, label: rest ? '식당으로 출발' : '골프장으로 출발' });
+    if (meet) {
+      // 12/08: 픽업 여러 곳 — 첫 곳 → 2번째 → 3번째 → (식당 →) 골프장
+      const pk = Array.isArray(tl.pickups) ? tl.pickups.filter(p => p && p.lat) : [];
+      let from = meet, dep = tl.meetDepart;
+      pk.forEach((p, j) => {
+        const to = { name: p.name, lat: p.lat, lng: p.lng };
+        legs.push({ key: j ? `pick${j}Depart` : 'meetDepart', dep, from, to, label: `${j + 2}번째 픽업 장소로 출발` });
+        from = to; dep = p.depart;
+      });
+      legs.push({ key: pk.length ? `pick${pk.length}Depart` : 'meetDepart', dep, from, to: rest || course, label: rest ? '식당으로 출발' : '골프장으로 출발' });
+    }
     if (rest) legs.push({ key: 'restDepart', dep: tl.restDepart, from: rest, to: course, label: '골프장으로 출발' });
     if (post) legs.push({ key: 'postDepart', dep: tl.leaveCourse || tl.roundEnd, from: course, to: post, label: '뒤풀이 식당으로' });
     legs.push({ key: 'return', dep: tl.returnStart, from: post || course, to: home, label: '집으로 귀가' });

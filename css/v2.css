@@ -998,3 +998,10 @@ body.has-admob.ad-visible .v2-cm-fab { bottom: calc(var(--admob-h, 123px) + var(
 .r-meet-at input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; margin: 0; padding: 0; cursor: pointer; -webkit-appearance: none; appearance: none; font-size: 16px; }
 /* 12/05 (12/04 점검): 검색 칸을 누르면 화면 위로 올려 결과가 아이폰 자판에 가리지 않게 (위 머리줄 높이만큼 띄움) */
 #screen-register .search-wrap { scroll-margin-top: 70px; }
+
+/* 12/08 점검: 라운딩 전날·당일 비 예보 한 줄 (60% 이상일 때만) */
+.home-rain { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 16px; padding: 12px 14px; border: 1px solid #bae6fd; background: #f0f9ff; border-radius: 14px; font: inherit; text-align: left; color: #0c4a6e; cursor: pointer; }
+.home-rain[hidden] { display: none; }
+.home-rain-ico { font-size: 18px; flex: none; }
+.home-rain-t { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; line-height: 1.4; word-break: keep-all; }
+.home-rain-go { flex: none; font-size: 13px; font-weight: 700; color: #0284c7; }

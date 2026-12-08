@@ -22,7 +22,7 @@ const CASES = [
 늦으시면 총무에게 연락 주세요~`, [
     '1조 07:00 OUT: 김영수,박정민,이상훈,최동욱',
     '2조 07:07 IN: 정우성,한지민,오세훈,강수진',
-    '3조 07:14: 윤재호,서민아,백승호']],
+    '3조 07:14: 윤재호,서민아,백승호'], '남서울CC'],   // 12/08: 제목 줄 [..] 의 골프장도 읽음
   ['줄 끝 괄호 메모', `1조 07:00 김영수 박정민 이상훈 최동욱 (늦으면 연락 주세요)\n2조 07:07 정우성 한지민 오세훈 강수진`, [
     '1조 07:00: 김영수,박정민,이상훈,최동욱',
     '2조 07:07: 정우성,한지민,오세훈,강수진']],
@@ -49,5 +49,22 @@ CASES.forEach(([name, text, want, course]) => {
   if (!ok) fail++;
   console.log(`${ok ? '통과' : '실패'} · ${name}${ok ? '' : `\n   기대: ${JSON.stringify(want)}\n   결과: ${JSON.stringify(got)}`}`);
 });
-console.log(`\n${CASES.length - fail}/${CASES.length} 통과`);
+// 12/08 점검: 공지 첫 줄 '[12월 정기모임] 12/13(일) 레이크사이드CC' → 모임 이름·날짜·골프장
+const NOW = new Date(2026, 11, 8);
+const HINTS = [
+  ['제목 줄 이름·날짜·골프장', `[12월 정기모임] 12/13(일) 레이크사이드CC\n1조 07:12 김영수 박정민 이상훈 최동욱`, { c: '레이크사이드CC', d: '2026-12-13', t: '12월 정기모임' }],
+  ['일시: 11월 22일 꼴', `정기모임 안내\n일시: 11월 22일(토) 남서울CC\n김영수 박정민`, { c: '남서울CC', d: '2026-11-22', t: '' }],
+  ['12월에 1월 공지는 내년', `[1월 신년모임] 1/10 스카이72GC\n김영수 박정민`, { c: '스카이72GC', d: '2027-01-10', t: '1월 신년모임' }],
+  ['티업 시각은 날짜로 안 읽음', `티업 07:00 남서울CC\n김영수 박정민`, { c: '남서울CC', d: '', t: '' }],
+  ['없는 날짜(2/30)는 버림', `[모임] 2/30 남서울CC\n김영수 박정민`, { c: '남서울CC', d: '', t: '모임' }],
+];
+HINTS.forEach(([name, text, want]) => {
+  const r = G.parseLineup(text, NOW);
+  const got = { c: r.courseHint || '', d: r.dateHint || '', t: r.titleHint || '' };
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (!ok) fail++;
+  console.log(`${ok ? '통과' : '실패'} · ${name}${ok ? '' : `\n   기대: ${JSON.stringify(want)}\n   결과: ${JSON.stringify(got)}`}`);
+});
+const ALL = CASES.length + HINTS.length;
+console.log(`\n${ALL - fail}/${ALL} 통과`);
 process.exit(fail ? 1 : 0);

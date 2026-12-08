@@ -93,9 +93,18 @@ const Timeline = {
       sub: s.routeEstimated ? `${next1.name}까지 약 ${tl.homeTravelDur}분 (거리로 어림잡음)` : `${next1.name}까지 약 ${tl.homeTravelDur}분`,
       nav: { to: next1, from: startFrom }, tip: '보스턴백, 거리측정기, 골프공 챙기셨나요?' });
     if (meet) {
-      steps.push({ key: 'meet', time: tl.meetArrival, ico: I.people, title: '집결지 도착 · 동반자 탑승', sub: `${meet.name} · 여유 약 10분`, share: true });
+      steps.push({ key: 'meet', time: tl.meetArrival, ico: I.people, title: '집결지 도착 · 동반자 탑승', sub: `${meet.name} · 여유 약 10분`, share: true, place: meet.name });
       const nx = rest || course;
-      steps.push({ key: 'meetDepart', time: tl.meetDepart, ico: I.car, title: `${U.josa(nx.name, '으로/로')} 출발`, depart: true, sub: `${nx.name}까지 약 ${tl.meetTravelDur}분`, nav: { to: nx, from: meet } });
+      // 12/08: 픽업이 여러 곳이면 넣은 순서대로 들름 (2·3번째 곳마다 도착·출발 단계)
+      const pk = Array.isArray(tl.pickups) ? tl.pickups : [];
+      let from = meet, fromDepart = tl.meetDepart;
+      pk.forEach((p, j) => {
+        const to = { name: p.name, lat: p.lat || 0, lng: p.lng || 0 };
+        steps.push({ key: j ? `pick${j}Depart` : 'meetDepart', time: fromDepart, ico: I.car, title: `${j + 2}번째 픽업 장소로 출발`, depart: true, sub: `${p.name}까지 약 ${p.leg}분`, nav: { to, from } });
+        steps.push({ key: `pick${j + 1}`, time: p.arrive, ico: I.people, title: `${j + 2}번째 픽업 · 동반자 탑승`, sub: `${p.name} · 여유 약 10분`, share: true, place: p.name });
+        from = to; fromDepart = p.depart;
+      });
+      steps.push({ key: pk.length ? `pick${pk.length}Depart` : 'meetDepart', time: fromDepart, ico: I.car, title: `${U.josa(nx.name, '으로/로')} 출발`, depart: true, sub: `${nx.name}까지 약 ${tl.meetTravelDur}분`, nav: { to: nx, from } });
     }
     if (rest) {
       const rv = ReviewStore.getReviews(tl.restaurantName);
@@ -805,7 +814,8 @@ const Timeline = {
     if (!tl.hasMeetingPoint || !tl.meetArrival) return '';
     const mp = tl.meetingPointName || (s.meetingPointObj || {}).name || '집결지';
     const course = (s.course && s.course.name) || '골프장';
-    return `${mp} ${tl.meetArrival} 픽업 → ${course} ${tl.teeOff || s.teeOff || ''} 티오프`.trim();
+    const more = (Array.isArray(tl.pickups) ? tl.pickups : []).map(p => ` · ${p.name} ${p.arrive}`).join('');   // 12/08: 픽업 여러 곳
+    return `${mp} ${tl.meetArrival}${more} 픽업 → ${course} ${tl.teeOff || s.teeOff || ''} 티오프`.trim();
   },
 
   /** 네이티브 알람으로 예약되는 시각 목록 (예약·취소에 같은 값을 사용) */
@@ -1268,14 +1278,21 @@ const Timeline = {
       const d = new Date(s.date); d.setHours(0, 0, 0, 0);
       homeOk = !(s.tlDone && s.tlDone.day === d.getTime() && s.tlDone.keys.indexOf('depart') >= 0);   // 이미 출발했으면 집 주소로 어림잡지 않음
     }
-    let dest = null, plan = 0, target = '';
+    let dest = null, plan = 0, target = '', meetTarget = null;
     if (kind === 'meal' || kind === 'restDepart') { dest = pt(s.course); plan = tl.restTravelDur; target = tl.arrival; homeOk = false; }
-    else if (kind === 'meetDepart') { dest = rest || pt(s.course); plan = tl.meetTravelDur; target = rest ? tl.mealStart : tl.arrival; homeOk = false; }
+    else if (kind === 'meetDepart') {
+      dest = rest || pt(s.course); plan = tl.meetTravelDur; target = rest ? tl.mealStart : tl.arrival; homeOk = false;
+      // 12/08: 픽업 여러 곳 — 아직 안 떠난 다음 픽업 장소가 목적지
+      const pk = Array.isArray(tl.pickups) ? tl.pickups : [];
+      const pastT = t => { const d = t && State.tlAt(s, t); return !!(d && Date.now() >= d.getTime()); };
+      const nextP = pk.find(p => !pastT(p.depart) && pt(p));
+      if (nextP) { dest = pt(nextP); plan = nextP.leg; target = nextP.arrive; meetTarget = nextP; }
+    }
     else if (meet) { dest = meet; plan = tl.homeTravelDur; target = tl.meetArrival; }
     else if (rest) { dest = rest; plan = tl.homeTravelDur; target = tl.mealStart; }
     else { dest = pt(s.course); plan = tl.homeTravelDur || s.travelTime; target = tl.arrival; }
     const C = this._etaC || (this._etaC = {});
-    const k = kind, hit = C[k];
+    const k = kind + (meetTarget ? ':' + meetTarget.name : ''), hit = C[k];
     if (hit && hit.s === s && Date.now() - hit.t < 5 * 60000) return hit.p;
     const p = (async () => {
       if (typeof TmapAPI === 'undefined' || !TmapAPI.getRouteTime || !dest) return null;
@@ -1298,7 +1315,7 @@ const Timeline = {
       const arr = new Date(Date.now() + eta * 60000);
       let late = 0;
       if (target) { const t = State.tlAt(s, target); if (t) late = Math.round((arr - t) / 60000); }
-      return { eta, arr, arrive: `${pad(arr.getHours())}:${pad(arr.getMinutes())}`, diff: plan ? eta - plan : 0, late, target, toMeet: !!meet && dest === meet, atHome };
+      return { eta, arr, arrive: `${pad(arr.getHours())}:${pad(arr.getMinutes())}`, diff: plan ? eta - plan : 0, late, target, toMeet: (!!meet && dest === meet) || !!meetTarget, place: meetTarget ? meetTarget.name : '', atHome };
     })();
     C[k] = { s, t: Date.now(), p }; p.key = k;
     p.then(v => { if (C[k] && C[k].p === p) C[k].val = v; }).catch(() => {});
@@ -1315,7 +1332,7 @@ const Timeline = {
       // 지금 가는 곳이 친구 집(집결지)이면 티오프가 아니라 픽업 예정 시각과 비교
       if (r.toMeet && r.target) {
         const tail = r.late > 0 ? `· 예정 ${r.target}보다 ${r.late}분 늦어요` : r.late < 0 ? `· 예정 ${r.target}보다 ${-r.late}분 빨라요` : `· 예정 ${r.target}에 맞춰요`;
-        const place = (s.meetingPointObj && s.meetingPointObj.name) || tl.meetingPointName || '만나는 곳';
+        const place = r.place || (s.meetingPointObj && s.meetingPointObj.name) || tl.meetingPointName || '만나는 곳';
         return { html: `지금 길로 ${U.esc(r.arrive)} 픽업 장소 도착 <span class="nowrap">${U.esc(tail)}</span>`, warn: r.late > 0,
           late: r.late > 0 ? { who: '동반자', msg: `${place}에 ${r.arrive}쯤 도착할 것 같습니다. ${r.late}분 정도 늦어 죄송합니다.` } : null };
       }
@@ -1364,7 +1381,7 @@ const Timeline = {
     const s = State.schedules[this.schedIdx], st = (this._steps || [])[i];
     if (!s || !st) return;
     const tl = s.timeline || {};
-    const place = (s.meetingPointObj && s.meetingPointObj.name) || tl.meetingPointName || '만나는 곳';
+    const place = st.place || (s.meetingPointObj && s.meetingPointObj.name) || tl.meetingPointName || '만나는 곳';
     let day = '';
     try {
       const d = new Date(s.date); d.setHours(0, 0, 0, 0);
