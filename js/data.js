@@ -207,6 +207,8 @@ const State = {
       if (typeof U !== 'undefined' && U.toast) U.toast('⚠️ 저장 공간이 부족해 일정을 저장하지 못했어요. 기록 사진을 몇 개 지우고 다시 시도해 주세요.', 4500);
       return false;
     }
+    // 안드로이드 앱: 차에 타면 자동 길안내 구간도 다시 넘김 (첫 라운딩이 생기면 자동으로 켜짐)
+    if (typeof CarAuto !== 'undefined') setTimeout(() => CarAuto.push(), 300);
     // 일정이 바뀌면 전날 밤·라운딩 후 안내 알림도 다시 맞춤 (앱에서만 동작)
     if (typeof Timeline !== 'undefined' && Timeline.scheduleReminders) {
       try { Timeline.scheduleReminders(); } catch (e) {}

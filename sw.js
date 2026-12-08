@@ -1,4 +1,4 @@
-const CACHE_NAME = 'buddyplanner-v305-cache';
+const CACHE_NAME = 'buddyplanner-v306-cache';
 const ASSETS = [
   './',
   './index.html',
@@ -61,6 +61,7 @@ const ASSETS = [
   './js/voice-stt.js',
   './js/ai.js',
   './js/group.js',
+  './js/carauto.js',
   './js/autonav.js',
   './js/app.js'
 ];
