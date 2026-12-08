@@ -214,7 +214,7 @@ const Home = {
       if (msg.eta) { try { etaHtml = Timeline.etaLineHtml(s, 'home-eta', 'margin:-6px 0 12px', msg.notLeft ? { notLeft: msg.notLeft } : null); } catch (e) { etaHtml = ''; } }   // 가는 중: 지금 길로 몇 시 도착
       dep = tl.homeDepart || '--:--'; arr = tl.arrival || '--:--'; tee = tl.teeOff || s.teeOff || '--:--';
       tagArr = kindOf(s) === 'round' ? '골프장' : '도착'; tagTee = kindInfo(s).start;
-      if (kindOf(s) !== 'round') subTag = `<span class="v2-kind ${kindOf(s)}">${kindInfo(s).label}</span>` + subTag;
+      if (kindOf(s) !== 'round') subTag = `<span class="v2-kind k-${kindOf(s)}">${kindInfo(s).label}</span>` + subTag;
       pick = tl.hasMeetingPoint && tl.meetArrival ? tl.meetArrival : '';   // 친구 집 픽업도 작은 동선에 표시
     }
     // 내 일정으로 등록하지 않은 단체 라운딩이 다음 일정이면: 등록하라고 안내 (출발·골프장·티오프는 등록해야 계산됨)

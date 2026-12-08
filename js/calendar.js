@@ -102,7 +102,7 @@ const Calendar = {
       return `
         <div class="v2-card">
           <div class="v2-rcard-top" onclick="App.viewTimeline(${idx})">
-            <b>${kindOf(s) !== 'round' ? `<span class="v2-kind ${kindOf(s)}">${kindInfo(s).label}</span>` : ''}${U.esc(s.course ? s.course.name : (s.courseName || '골프장'))}</b>
+            <b>${kindOf(s) !== 'round' ? `<span class="v2-kind k-${kindOf(s)}">${kindInfo(s).label}</span>` : ''}${U.esc(s.course ? s.course.name : (s.courseName || '골프장'))}</b>
             ${s.groupCode ? '<span class="v2-pill grp">단체</span>' : ''}${s.groupCancelled ? '<span class="v2-pill" style="background:#fee2e2;color:#b91c1c;">취소됨</span>' : ''}${s.repeatId ? '<span class="v2-pill grp">매주</span>' : ''}<span class="v2-pill blue">${diff === 0 ? 'D-Day' : diff > 0 ? 'D-' + diff : kindOf(s) === 'round' ? '지난 라운딩' : '지난 일정'}</span>
           </div>
           <div class="v2-rcard-times" onclick="App.viewTimeline(${idx})">
