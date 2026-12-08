@@ -140,6 +140,34 @@ const AutoNav = {
     return out;
   },
 
+  /** 안드로이드 앱: 폰이 차 연결을 직접 알아챔 (루틴 필요 없음 · 12-08) → 폰에 넘길 이동 구간 (오늘~모레 라운딩) */
+  carLegs(now = new Date()) {
+    if (typeof State === 'undefined' || !Array.isArray(State.schedules)) return [];
+    const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(), out = [];
+    State.schedules.forEach((s, idx) => {
+      if (!s || !s.date || !s.course) return;
+      const d = new Date(s.date), day0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      const diff = Math.round((day0 - today0) / 86400000);
+      if (diff < 0 || diff > 2) return;
+      if (!s.timeline) { try { State.calculateTimeline(idx); } catch (e) { return; } }
+      let legs = [];
+      try { legs = this._legs(s); } catch (e) { return; }
+      const tee = this._min(s.teeOff);
+      for (const l of legs) {
+        const dep = day0 + l.depMin * 60000, until = day0 + l.until * 60000;
+        if (until <= now.getTime()) continue;
+        const home = l.key === 'return', toCourse = !home && l.label !== '뒤풀이 식당으로';
+        const nm = encodeURIComponent(l.to.name || '목적지');
+        out.push({ id: `${s.id || idx}:${l.key}:${s.date}`, dep, until, due: toCourse && tee != null ? day0 + tee * 60000 : 0,
+          title: home ? '집으로' : String((s.course && s.course.name) || '라운딩').slice(0, 40), place: String(l.to.name || '목적지').slice(0, 40), home,
+          tmap: `tmap://route?goalname=${nm}&goalx=${l.to.lng}&goaly=${l.to.lat}`,
+          kakao: `kakaomap://route?ep=${l.to.lat},${l.to.lng}&by=CAR`,
+          web: `https://map.kakao.com/link/to/${nm},${l.to.lat},${l.to.lng}` });
+      }
+    });
+    return out;
+  },
+
   /** 지금 가야 할 곳: 오늘 라운딩(또는 오늘 밤에 출발하는 내일 새벽 라운딩)에서 아직 끝나지 않은 첫 구간 */
   nextLeg(now = new Date()) {
     if (typeof State === 'undefined' || !Array.isArray(State.schedules)) return null;
@@ -358,6 +386,7 @@ const AutoNav = {
 
   // 홈 화면 홍보 줄: 한 번도 실행된 적 없고 ✕를 안 눌렀을 때만
   promoHtml() {
+    if (typeof CarAuto !== 'undefined' && CarAuto.isAndroidApp()) return CarAuto.rowHtml();   // 안드로이드 앱: 홍보 줄 대신 켬/끔 스위치 줄 (항상)
     try { if (localStorage.getItem('bp_autonav_used') || localStorage.getItem('bp_autonav_promo_off')) return ''; } catch (e) { return ''; }
     const os = /Android/i.test(navigator.userAgent) ? 'android' : 'ios';
     return `<div class="anp" role="note">
@@ -421,6 +450,7 @@ const AutoNav = {
 
   // 내 정보 > 차에 타면 자동 길안내
   openGuide() {
+    if (typeof CarAuto !== 'undefined' && CarAuto.isAndroidApp()) return CarAuto.sheet(false);   // 안드로이드 앱: 설정 없이 스위치 하나
     const isAndroid = /Android/i.test(navigator.userAgent);
     const pref = this.pref();
     const opt = (v, label) => `<button type="button" class="setting-opt-btn${pref === v ? ' active' : ''}" onclick="AutoNav.setPref('${v}', this)">${label}</button>`;
@@ -459,3 +489,13 @@ const AutoNav = {
   },
 };
 window.AutoNav = AutoNav;
+if (typeof CarAuto !== 'undefined') CarAuto.setup({ name: '버디플래너', key: 'bp', legs: now => AutoNav.carLegs(now),
+  bridge: () => {   // 캐패시터 플러그인 (android CarNavPlugin.java)
+    const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CarNav;
+    if (!P || !(window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'android')) return null;
+    return { setCar: j => P.setCar({ json: j }), carStatus: () => P.carStatus().then(r => r && r.json), requestCarPermission: () => P.requestCarPermission(),
+      requestNotifyPermission: () => P.requestNotifyPermission(), openCarSettings: w => P.openCarSettings({ which: w }) };
+  },
+  pref: () => { const v = AutoNav.pref(); return v === 'kakao' ? 'kakaomap' : v; },
+  setPref: v => { try { localStorage.setItem('bp_preferred_navi', v === 'kakaomap' ? 'kakao' : v); } catch (e) { } },
+  toast: m => (typeof U !== 'undefined' && U.toast ? U.toast(m) : null) });

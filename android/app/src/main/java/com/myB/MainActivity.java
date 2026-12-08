@@ -20,7 +20,8 @@ import com.getcapacitor.BridgeWebViewClient;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
-        registerPlugin(KakaoSharePlugin.class);   // 앱에서 카카오톡 공유 (일정 카드 + 버튼)
+        registerPlugin(KakaoSharePlugin.class);
+        registerPlugin(CarNavPlugin.class);       // 차에 타면 자동 길안내 (차량 블루투스 감지)   // 앱에서 카카오톡 공유 (일정 카드 + 버튼)
         super.onCreate(savedInstanceState);
         
         // Custom WebViewClient for handling Kakao / external intent schemes
