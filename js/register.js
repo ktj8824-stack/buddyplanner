@@ -19,6 +19,7 @@ const Register = {
   startPoint: '집',
   hasMeetingPoint: false,
   meetingPointObj: null,
+  extraPickups: [],   // 12/08 점검: 두 번째·세 번째 픽업 장소 (첫 곳은 meetingPointObj) — 넣은 순서대로 들름
   searchMode: 'start',
   editIdx: null,
   roundLength: '18',
@@ -58,6 +59,7 @@ const Register = {
     this.startPoint = '집';
     this.hasMeetingPoint = false;
     this.meetingPointObj = null;
+    this.extraPickups = [];
     this.searchMode = 'start';
     this.roundLength = '18';
     this.showerMin = this._lastShower();
@@ -231,6 +233,7 @@ const Register = {
     }
     this.hasMeetingPoint = s.hasMeetingPoint || false;
     this.meetingPointObj = s.meetingPointObj || null;
+    this.extraPickups = Array.isArray(s.extraPickups) ? s.extraPickups.filter(x => x && x.lat).slice(0, this.MAX_EXTRA_PICKUPS) : [];
     this.roundLength = ROUND_LENGTHS[s.roundLength] ? s.roundLength : '18';
     this.showerMin = SHOWER_OPTS.includes(Number(s.showerMin)) ? Number(s.showerMin) : SHOWER_DEFAULT;
     this.afterMeet = s.afterMeet && s.afterMeet.mode ? { mode: s.afterMeet.mode, time: s.afterMeet.time || '' } : { mode: 'asap', time: '' };
@@ -431,7 +434,8 @@ ${R ? '' : this._playHTML()}
                 <div class="r"><span>동반자 픽업 · 집결지</span>${sw('meeting-toggle', this.hasMeetingPoint, 'Register.toggleMeetingPoint()', '집결지')}</div>
                 <div class="v2-opt-sub meal-body ${this.hasMeetingPoint ? 'show' : ''}" id="meeting-body">
                   <button class="v2-field" style="width:100%;" id="r-meetingpoint-custom" onclick="Register.searchMode='meeting';Register.searchCustomAddress()"><span>친구 집·집결지</span><b class="${this.meetingPointObj ? '' : 'is-empty'}" id="r-meetingpoint-text">${this.meetingPointObj ? U.esc(this.meetingPointObj.name) : '친구 집·집결지 주소 검색'}</b></button>
-                  <p class="v2-hint" style="margin-top:8px;">들러서 태우는 시간 10분이 자동으로 들어가요</p>
+                  <div id="r-pickups">${this._pickupsHTML()}</div>
+                  <p class="v2-hint" style="margin-top:8px;">들르는 곳마다 태우는 시간 10분이 자동으로 들어가요 · 넣은 순서대로 들러요</p>
                 </div>
               </div>
               ${R ? `<div class="v2-opt-row" id="r-after">
@@ -577,8 +581,9 @@ ${this._afterHTML()}
     let travel;
     // 친구 집·집결지를 들르면 저장할 때와 같게: 출발지→집결지 + 10분(태우기) + 집결지→(식당→)골프장
     const mp = this.hasMeetingPoint && this.meetingPointObj && this.meetingPointObj.lat ? this.meetingPointObj : null;
-    const from = mp || st;
-    const lead = mp ? this.estimateDriveMin(st.lng, st.lat, mp.lng, mp.lat) + 10 : 0;
+    const ch = mp ? this._estChain(mp) : { min: 0, last: null };
+    const from = ch.last || st;
+    const lead = mp ? this.estimateDriveMin(st.lng, st.lat, mp.lng, mp.lat) + 10 + ch.min : 0;
     if (meal) travel = lead + this.estimateDriveMin(from.lng, from.lat, this.mealRestaurant.lng, this.mealRestaurant.lat) + this.mealDuration + this._restToGolf();
     else travel = lead + this.estimateDriveMin(from.lng, from.lat, this.course.lng, this.course.lat);
     const tee = this.timeH * 60 + this.timeM;
@@ -702,7 +707,8 @@ ${this._afterHTML()}
     const meal = this.hasMeal && this.mealRestaurant && this.mealRestaurant.lat;
     const manner = this.kind !== 'round' ? K.early : meal ? 30 : 40;
     const mp = this.hasMeetingPoint && this.meetingPointObj && this.meetingPointObj.lat ? this.meetingPointObj : null;
-    const from = mp || st, lead = mp ? this.estimateDriveMin(st.lng, st.lat, mp.lng, mp.lat) + 10 : 0;
+    const ch = mp ? this._estChain(mp) : { min: 0, last: null };
+    const from = ch.last || st, lead = mp ? this.estimateDriveMin(st.lng, st.lat, mp.lng, mp.lat) + 10 + ch.min : 0;
     const travel = meal ? lead + this.estimateDriveMin(from.lng, from.lat, this.mealRestaurant.lng, this.mealRestaurant.lat) + this.mealDuration + (this.mealRestaurant.distMin || 15)
       : lead + this.estimateDriveMin(from.lng, from.lat, this.course.lng, this.course.lat);
     const f = x => { x = ((x % 1440) + 1440) % 1440; return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
@@ -1417,12 +1423,20 @@ ${this._afterHTML()}
     let title = '📍 출발지 주소 검색';
     if (this.searchMode === 'meeting') {
       title = '🤝 친구 집·집결지 주소 검색';
+    } else if (this.searchMode === 'pickup') {
+      title = `🤝 ${this.extraPickups.length + 2}번째 픽업 장소 검색`;
     } else {
       if (this.startPoint === '집') title = '🏠 집 주소 검색';
       else if (this.startPoint === '회사') title = '🏢 회사 주소 검색';
     }
 
     App.openAddressSearch(title, (selectedPlace) => {
+      if (this.searchMode === 'pickup') {
+        if (selectedPlace && selectedPlace.lat && this.extraPickups.length < this.MAX_EXTRA_PICKUPS) this.extraPickups.push(selectedPlace);
+        this._refreshPickups();
+        this.updateProgress();
+        return;
+      }
       if (this.searchMode === 'meeting') {
         this.meetingPointObj = selectedPlace;
         const textEl = U.$('#r-meetingpoint-text');
@@ -1430,6 +1444,7 @@ ${this._afterHTML()}
           textEl.textContent = selectedPlace.name;
           textEl.classList.remove('is-empty');
         }
+        this._refreshPickups();
         this.updateProgress();
       } else {
         if (this.startPoint === '집') {
@@ -1446,6 +1461,43 @@ ${this._afterHTML()}
         this.updateStartPointUI();
       }
     });
+  },
+
+  MAX_EXTRA_PICKUPS: 2,   // 첫 픽업 + 2곳 = 최대 3곳
+  /** 픽업 장소 2·3번째 줄 + '＋ 픽업 장소 추가' (첫 곳을 넣어야 보임) */
+  _pickupsHTML() {
+    if (!this.meetingPointObj) return '';
+    const rows = this.extraPickups.map((p, i) => `
+      <div class="v2-field r-pickup-row" style="width:100%;margin-top:8px;display:flex;align-items:center;gap:8px;">
+        <span>${i + 2}번째 픽업</span><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${U.esc(p.name)}</b>
+        <button type="button" class="r-pickup-del" onclick="Register.removePickup(${i})" aria-label="${i + 2}번째 픽업 장소 빼기" style="border:0;background:transparent;color:var(--text-400);font-size:18px;padding:0 4px;cursor:pointer;">✕</button>
+      </div>`).join('');
+    const add = this.extraPickups.length < this.MAX_EXTRA_PICKUPS
+      ? `<button type="button" class="v2-btn-line sm r-pickup-add" style="margin-top:8px;" onclick="Register.searchMode='pickup';Register.searchCustomAddress()">＋ 픽업 장소 추가</button>` : '';
+    return rows + add;
+  },
+  /** 저장할 때: 첫 픽업 → 2번째 → 3번째 길찾기 (실패하면 거리로 어림). total 은 이동 + 들를 때마다 10분 */
+  async _routeChain() {
+    const stops = this._extraStops();
+    const out = { legs: [], total: 0, stops, last: this.meetingPointObj, estimated: false };
+    for (const p of stops) {
+      const a = out.last;
+      let m = null;
+      try { m = await TmapAPI.getRouteTime(a.lng, a.lat, p.lng, p.lat); } catch (e) { m = null; }
+      if (!m) { out.estimated = true; m = this.estimateDriveMin(a.lng, a.lat, p.lng, p.lat); }
+      out.legs.push(m); out.total += m + 10; out.last = p;
+    }
+    return out;
+  },
+  _refreshPickups() { const el = U.$('#r-pickups'); if (el) el.innerHTML = this._pickupsHTML(); },
+  removePickup(i) { this.extraPickups.splice(i, 1); this._refreshPickups(); this.updateProgress(); U.haptic(); },
+  /** 첫 픽업 다음에 들르는 곳들 (좌표 있는 것만) */
+  _extraStops() { return this.hasMeetingPoint && this.meetingPointObj ? (this.extraPickups || []).filter(p => p && p.lat) : []; },
+  /** 미리 계산(어림): 첫 픽업 → 2번째 → 3번째 이동 + 들를 때마다 10분, 마지막 들르는 곳 */
+  _estChain(mp) {
+    let min = 0, last = mp;
+    this._extraStops().forEach(p => { min += this.estimateDriveMin(last.lng, last.lat, p.lng, p.lat) + 10; last = p; });
+    return { min, last };
   },
 
   toggleMeetingPoint() {
@@ -1890,6 +1942,7 @@ ${this._afterHTML()}
     let travelToRest = 0; // 출발지(또는 집결지) -> 식당 소요시간
     let travelToMeeting = 0; // 출발지 -> 집결지 소요시간
     let restTravelDur = 0; // 식당 -> 골프장 소요시간
+    let chain = { legs: [], total: 0, stops: [] };   // 12/08: 첫 픽업 다음에 들르는 곳들
     let startLat = valObj.lat;
     let startLng = valObj.lng;
 
@@ -1918,9 +1971,12 @@ ${this._afterHTML()}
           // 집결지 -> 식당
           const meetLat = this.meetingPointObj.lat;
           const meetLng = this.meetingPointObj.lng;
-          let rtMeetToRest = await TmapAPI.getPredictiveRouteTime(meetLng, meetLat, this.mealRestaurant.lng, this.mealRestaurant.lat, restArrivalTime.toISOString(), "W02");
-          if (!rtMeetToRest) rtMeetToRest = await TmapAPI.getRouteTime(meetLng, meetLat, this.mealRestaurant.lng, this.mealRestaurant.lat) || (estimated = true, this.estimateDriveMin(meetLng, meetLat, this.mealRestaurant.lng, this.mealRestaurant.lat));
-          travelToRest = rtMeetToRest;
+          // 12/08: 픽업이 여러 곳이면 첫 곳 → 둘째 → 셋째(들를 때마다 10분) 다음, 마지막 들르는 곳 → 식당
+          chain = await this._routeChain(); if (chain.estimated) estimated = true;
+          const L = chain.last;
+          let rtMeetToRest = await TmapAPI.getPredictiveRouteTime(L.lng, L.lat, this.mealRestaurant.lng, this.mealRestaurant.lat, restArrivalTime.toISOString(), "W02");
+          if (!rtMeetToRest) rtMeetToRest = await TmapAPI.getRouteTime(L.lng, L.lat, this.mealRestaurant.lng, this.mealRestaurant.lat) || (estimated = true, this.estimateDriveMin(L.lng, L.lat, this.mealRestaurant.lng, this.mealRestaurant.lat));
+          travelToRest = chain.total + rtMeetToRest;
 
           const meetWaitTime = 10;
           const meetArrivalTime = new Date(restArrivalTime.getTime() - travelToRest * 60000 - meetWaitTime * 60000);
@@ -1944,8 +2000,12 @@ ${this._afterHTML()}
           // 집결지 -> 골프장
           const meetLat = this.meetingPointObj.lat;
           const meetLng = this.meetingPointObj.lng;
-          let rtMeetToGolf = await TmapAPI.getPredictiveRouteTime(meetLng, meetLat, this.course.lng, this.course.lat, arrivalTime.toISOString(), "W02");
-          if (!rtMeetToGolf) rtMeetToGolf = await TmapAPI.getRouteTime(meetLng, meetLat, this.course.lng, this.course.lat) || (estimated = true, this.estimateDriveMin(meetLng, meetLat, this.course.lng, this.course.lat));
+          // 12/08: 픽업이 여러 곳이면 첫 곳 → 둘째 → 셋째(들를 때마다 10분) 다음, 마지막 들르는 곳 → 골프장
+          chain = await this._routeChain(); if (chain.estimated) estimated = true;
+          const L = chain.last;
+          let rtMeetToGolf = await TmapAPI.getPredictiveRouteTime(L.lng, L.lat, this.course.lng, this.course.lat, arrivalTime.toISOString(), "W02");
+          if (!rtMeetToGolf) rtMeetToGolf = await TmapAPI.getRouteTime(L.lng, L.lat, this.course.lng, this.course.lat) || (estimated = true, this.estimateDriveMin(L.lng, L.lat, this.course.lng, this.course.lat));
+          rtMeetToGolf += chain.total;
           
           const meetWaitTime = 10;
           const meetArrivalTime = new Date(arrivalTime.getTime() - rtMeetToGolf * 60000 - meetWaitTime * 60000);
@@ -1991,6 +2051,8 @@ ${this._afterHTML()}
       startLng,
       hasMeetingPoint: this.hasMeetingPoint,
       meetingPointObj: this.meetingPointObj,
+      extraPickups: this.hasMeetingPoint && this.meetingPointObj && chain.stops.length ? chain.stops.map(p => ({ name: p.name, lat: p.lat, lng: p.lng })) : [],
+      pickupLegs: this.hasMeetingPoint && this.meetingPointObj && chain.stops.length ? chain.legs : [],
       travelToMeeting,
       groupCode: this.groupCode || null,
       groupLogin: !!(this.groupCode && this.groupLogin),

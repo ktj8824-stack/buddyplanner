@@ -383,6 +383,22 @@ const State = {
     const roundMin = kind !== 'round' ? (Number(s.playMin) > 0 ? Number(s.playMin) : KI.play) : ROUND_LENGTHS[s.roundLength] ? ROUND_LENGTHS[s.roundLength].min : ROUND_LENGTHS['18'].min;
     const shower = kind !== 'round' ? 0 : SHOWER_OPTS.includes(Number(s.showerMin)) ? Number(s.showerMin) : SHOWER_DEFAULT;
     const playEnd = teeTotal + roundMin;
+    // 12/08: 픽업 장소가 여러 곳이면 첫 곳(집결지)에서 나간 뒤 2·3번째 곳 도착·출발 시각 (들를 때마다 10분)
+    if (tl.hasMeetingPoint && tl.meetDepart && Array.isArray(s.extraPickups) && s.extraPickups.length) {
+      const legs = Array.isArray(s.pickupLegs) ? s.pickupLegs : [];
+      const toM = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+      let t = toM(tl.meetDepart); const md = t;
+      if (t > teeTotal) t -= 1440;   // 자정 넘긴 새벽 출발
+      const pk = [];
+      s.extraPickups.forEach((p, i) => {
+        const leg = Number(legs[i]) > 0 ? Number(legs[i]) : 15;
+        t += leg; const arrive = t; t += 10;
+        pk.push({ name: (p && p.name) || `${i + 2}번째 픽업`, lat: p && p.lat, lng: p && p.lng, leg, arrive: this.mToTime(arrive), depart: this.mToTime(t) });
+      });
+      tl.pickups = pk;
+      tl.firstLeg = pk[0].leg;   // 첫 픽업 → 2번째
+      tl.meetTravelDur = Math.max(1, (tl.meetTravelDur || 0) - (t - (md > teeTotal ? md - 1440 : md)));   // 마지막 들르는 곳 → 다음 장소
+    }
     tl.kind = kind;
     tl.roundMin = roundMin;
     tl.roundEnd = this.mToTime(playEnd);

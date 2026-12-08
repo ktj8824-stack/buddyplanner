@@ -104,6 +104,7 @@ const Group = {
     }
     this.loading = false;
     if (this.view === 'detail' || this.view === 'edit') this.render();
+    if (this.ev && this.code) { const c = this.code; this.syncCancelled([c]).then(ch => { if (ch && this.code === c && this.view === 'detail') this.render(); }).catch(() => {}); }
   },
 
   /* ── 공통 ── */
@@ -356,7 +357,7 @@ const Group = {
           <label>공지 메모 <span class="gp-hint">선택</span></label>
           <textarea id="gp-memo" rows="2" maxlength="300" placeholder="예) 회비 5만원, 아침은 같이 먹어요">${U.esc(f.memo)}</textarea>
           <button class="gp-btn navy" id="gp-save" onclick="Group.saveForm()">${edit ? '저장' : '만들기'}</button>
-          ${edit ? `<button class="gp-btn del" onclick="Group.remove()">단체 일정 삭제</button>` : ''}
+          ${edit ? `<button class="gp-btn del" onclick="Group.remove()">${this.ev && this._isUpcoming(this.ev.round_date) && !this.isCancelled(this.code) ? '모임 취소하기' : '단체 일정 삭제'}</button>` : ''}
         </div>
       </div>`;
   },
@@ -443,17 +444,34 @@ const Group = {
     const teams = this.parseLineup(text);
     if (!teams.length) { U.toast('이름을 찾지 못했어요. 이름을 줄바꿈이나 쉼표로 나눠 붙여 주세요.'); return; }
     const s = U.$('#gi-sheet'); if (s) s.remove();
-    this.imp = { source: 'paste', teams, photo: null, loading: false, courseHint: teams.courseHint || '' };
+    this.imp = { source: 'paste', teams, photo: null, loading: false, courseHint: teams.courseHint || '', dateHint: teams.dateHint || '', titleHint: teams.titleHint || '' };
     this.view = 'import'; this.render();
   },
 
   /** 붙여넣은 글 → [{tee, course, members:[{name, phone, unsure}]}] (조 표시가 없으면 4명씩 나눔) */
-  parseLineup(text) {
+  parseLineup(text, now) {
     const PHONE = /01[016789][-.\s]?\d{3,4}[-.\s]?\d{4}/g;
     const STOP = /^(티업|티오프|티타임|집결|집합|시간|명단|참석|참석자|불참|조편성|조|팀|코스|번|님들|회비|공지|원|만원|일시|장소|오전|오후|AM|PM|회장|회장님|총무|총무님|고문|감사|클럽하우스|로비|당일|현장|납부|입금|계좌|정기모임|모임|라운딩|골프|골프장|카트|캐디|캐디피|그린피|식사|조식|중식|석식|뒤풀이|문의|연락|부탁|참고|필참|확정|예정|변경|안내|및|등)$/i;
     // 골프장 이름 ('남서울CC', '레이크사이드컨트리클럽' 등) → 참석자가 아니라 골프장 후보로
     const COURSE = /^[가-힣A-Za-z][가-힣A-Za-z0-9]*(CC|GC|cc|gc|C\.C|G\.C|컨트리클럽|골프클럽|골프장|골프리조트|골프앤리조트)$/;
-    const teams = []; let cur = null; let loose = []; let courseHint = '';
+    const teams = []; let cur = null; let loose = []; let courseHint = '', dateHint = '', titleHint = '';
+    // 12/08 점검: 공지 첫 줄 '[12월 정기모임] 12/13(일) 레이크사이드CC' 에서 모임 이름·날짜·골프장을 먼저 읽음 (그 줄은 명단이 아니라 건너뜀)
+    const today = now instanceof Date ? now : new Date();
+    const readDate = (line) => {
+      const m = /(?:^|[^\d])(1[0-2]|0?[1-9])\s*(?:\/|\.|월\s*)\s*(3[01]|[12]\d|0?[1-9])(?:\s*일)?(?![\d:])/.exec(line);
+      if (!m) return '';
+      const mo = +m[1], d = +m[2];
+      let y = today.getFullYear();
+      const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      if (new Date(y, mo - 1, d) < new Date(t0.getTime() - 30 * 864e5)) y += 1;   // 한 달 넘게 지난 날이면 내년 (12월에 1월 모임 공지)
+      const dt = new Date(y, mo - 1, d); if (dt.getMonth() !== mo - 1) return '';
+      return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    };
+    const readHints = (line) => {
+      if (!dateHint) dateHint = readDate(line);
+      if (!courseHint) { const c = line.split(/[\s,，、/|·\[\]()（）<>【】]+/).find(t => COURSE.test(t)); if (c) courseHint = c; }
+      if (!titleHint) { const b = /^[\[【<]\s*([^\]】>]{2,30})\s*[\]】>]/.exec(line); if (b) titleHint = b[1].replace(/\s*(조편성|명단|공지|안내)\s*$/, '').replace(/(1[0-2]|0?[1-9])\s*[\/.]\s*\d{1,2}(\([^)]*\))?/, '').replace(/\S*(CC|GC|cc|gc|컨트리클럽|골프클럽)\b/, '').trim(); }
+    };
     const newTeam = () => { cur = { tee: '', course: '', members: [] }; teams.push(cur); return cur; };
     const lines = String(text || '').replace(/\r/g, '').split('\n').map(l => l.trim()).filter(Boolean);
     lines.forEach(raw => {
@@ -466,6 +484,7 @@ const Group = {
       if (!line) return;
       const head = /^(?:\[)?\s*(\d{1,2}|[A-Za-z])\s*(조|팀)\s*(?:\])?\s*[:：.)\-]?\s*/.exec(line);
       if (!head) {
+        readHints(line);
         // 공지 속 안내 줄은 건너뜀: [제목] · ※★📌 메모 · '장소: …' 같은 항목 줄 · 금액 · '…해 주세요' 같은 문장
         if (/^[\[<(（【※★☆⭐📌📍✅❗❕💡🔔]/u.test(line)) return;
         if (/\d\s*(만\s*)?원(?![가-힣])|\d+만원/.test(line)) return;   // '50,000원 (카트비 포함)' 처럼 원 뒤가 띄어쓰기·괄호여도
@@ -500,6 +519,8 @@ const Group = {
     teams.forEach(tm => { tm.members = tm.members.filter(m => { if (seen.has(m.name)) return false; seen.add(m.name); return true; }); });
     const res = teams.filter(tm => tm.members.length).slice(0, this.MAX_TEAMS);
     res.courseHint = courseHint;   // 글에 적힌 골프장 이름 (확인 화면에서 알려 줌)
+    res.dateHint = dateHint;       // 글에 적힌 날짜 (YYYY-MM-DD, 날짜 칸이 비어 있으면 채움)
+    res.titleHint = titleHint.length >= 2 ? titleHint.slice(0, 40) : '';   // '[12월 정기모임]' → 모임 이름 칸
     return res;
   },
 
@@ -599,6 +620,8 @@ const Group = {
     if (!teams[0].tee) teams[0].tee = (f.teams[0] && f.teams[0].tee) || '07:00';
     f.teams = teams;
     if (im.courseHint && !f.course) f.courseHint = im.courseHint;   // 글에 적힌 골프장 → 골프장 검색 칸에 미리 넣음 (11-19 점검)
+    if (im.dateHint && !f.date) f.date = im.dateHint;              // 12/08: 글에 적힌 날짜로 날짜 칸 채움
+    if (im.titleHint && !String(f.title || '').trim()) f.title = im.titleHint;
     const lost = out.length > this.MAX_TEAMS;
     this.imp = null; this.view = 'create'; this.render();
     U.toast(lost ? `조가 ${this.MAX_TEAMS}개를 넘어서 앞의 ${this.MAX_TEAMS}개 조만 넣었어요.` : '조편성표에 넣었어요. 티업 시간과 이름을 한 번 더 확인해 주세요.', 3200);
@@ -774,10 +797,116 @@ const Group = {
     T.push({ no: T.length + 1, tee: last && last.tee ? this._addMin(last.tee, this.TEAM_GAP) : '', course: '' });
     this.render();
   },
+  /** 12/08 점검: 다가오는 모임은 '취소'(참석자 앱에 취소됨 · 새벽 알람 꺼짐) + 단톡에 보낼 취소 글. 지난 모임·이미 취소한 모임은 지우기 */
   async remove() {
-    if (!confirm('단체 일정을 삭제할까요? 참석 응답과 톡방 내용도 모두 지워져요.')) return;
+    const e = this.ev; if (!e) return;
+    const upcoming = this._isUpcoming(e.round_date);
+    if (!upcoming || this.isCancelled(this.code)) return this._hardDelete();
+    const ok = await App.ask('모임을 취소할까요?',
+      '참석자 앱에 <b>취소됨</b>으로 보이고, 이 모임 기상·출발 알람이 꺼져요.<br>단톡에 보낼 취소 글도 바로 만들어 드려요.',
+      { ok: '모임 취소하기', cancel: '닫기' });
+    if (!ok) return;
+    const ev = e, code = this.code;
+    let cancelled = false;
+    try { const r = await this.rpc('ge_cancel', { p_id: ev.id, p_note: null }); cancelled = !!(r && r.ok); } catch (err) { cancelled = false; }
+    if (cancelled) {
+      this._setCancelled(code, { at: new Date().toISOString(), note: '' });
+      this._applyCancelToSchedules(code, true);
+      U.toast('모임을 취소했어요. 참석자 앱에서도 취소됨으로 보여요.', 3000);
+      this.view = 'detail'; this.render();
+      this._offerGroupCancelNotice(ev, true);
+      return;
+    }
+    // 서버에 취소 기능이 아직 없거나 실패: 예전처럼 지우고, 알릴 글만 띄움 (참석자 알람은 각자 꺼야 함)
+    if (!confirm('지금은 취소 표시를 남길 수 없어요. 대신 단체 일정을 지울까요? 참석 응답과 톡방 내용도 지워져요.')) return;
+    try { await this.rpc('ge_delete', { p_id: ev.id }); }
+    catch (err) { U.toast('삭제하지 못했어요.'); return; }
+    this._applyCancelToSchedules(code, true);
+    U.toast('삭제했어요.'); this.code = null; this.ev = null; this.openList();
+    this._offerGroupCancelNotice(ev, false);
+  },
+  async _hardDelete() {
+    if (!confirm('단체 일정을 완전히 지울까요? 참석 응답과 톡방 내용도 모두 지워져요.')) return;
     try { await this.rpc('ge_delete', { p_id: this.ev.id }); U.toast('삭제했어요.'); this.code = null; this.ev = null; this.openList(); }
     catch (e) { U.toast('삭제하지 못했어요.'); }
+  },
+  _isUpcoming(ymd, now) {
+    const t = now ? new Date(now) : new Date(); const p = n => String(n).padStart(2, '0');
+    return String(ymd || '') >= `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`;
+  },
+
+  /** 단톡에 보낼 모임 취소 글 (auto: 참석자 앱 알람이 자동으로 꺼지는지) */
+  groupCancelMsg(e, rain, now, auto) {
+    const d = new Date(String(e.round_date) + 'T00:00:00');
+    const t = now ? new Date(now) : new Date(); t.setHours(0, 0, 0, 0);
+    const diff = Math.round((d - t) / 864e5);
+    const day = diff === 0 ? '오늘' : diff === 1 ? '내일' : `${d.getMonth() + 1}/${d.getDate()}(${'일월화수목금토'[d.getDay()]})`;
+    const course = String((e.course && e.course.name) || e.course_name || '').trim();
+    const title = String(e.title || '').trim() || '모임';
+    const what = `${day}${e.tee_off ? ' ' + e.tee_off : ''}${course ? ' ' + course : ''} ${title}`;
+    const tail = auto ? ' 버디플래너에 받은 일정은 취소됨으로 바뀌고 기상 알람도 꺼져요.' : ' 앱에 받아 둔 일정과 알람은 각자 지워 주세요.';
+    return (rain
+      ? `${what}은 비 예보 때문에 취소합니다. 양해 부탁드리고, 다음 일정은 다시 공지드리겠습니다.`
+      : `${what}은 사정이 생겨 취소합니다. 양해 부탁드리고, 다음 일정은 다시 공지드리겠습니다.`) + tail;
+  },
+  _offerGroupCancelNotice(e, auto) {
+    setTimeout(() => {
+      const bg = App.showModal('참석자에게 취소를 알릴까요?', `
+        <div class="pay-success" style="padding-top:var(--sp-2);">
+          <p>${U.esc(e.title || '모임')} 취소를 단톡에 알릴 글을 만들어 드릴게요.</p>
+          <button class="btn-primary" id="gcx-rain" style="width:100%; margin-bottom:var(--sp-2);">☔ 비 때문에 취소 알리기</button>
+          <button class="btn-ghost" id="gcx-other" style="width:100%; margin-bottom:var(--sp-2);">다른 이유로 취소 알리기</button>
+          <button class="btn-ghost" id="gcx-no" style="width:100%;">안 알릴게요</button>
+        </div>`);
+      if (!bg) return;
+      const open = (rain) => {
+        if (typeof Timeline === 'undefined' || !Timeline.openLateShare) { App.closeModal(); return; }
+        (Timeline._lateMsg || (Timeline._lateMsg = {})).gcancel = { who: '참석자', title: '취소 알리기', msg: this.groupCancelMsg(e, rain, null, auto) };
+        Timeline.openLateShare('gcancel');
+      };
+      bg.querySelector('#gcx-rain').onclick = () => open(true);
+      bg.querySelector('#gcx-other').onclick = () => open(false);
+      bg.querySelector('#gcx-no').onclick = () => App.closeModal();
+    }, 350);
+  },
+
+  /* ── 12/08: 취소된 모임 (참석자 기기) ── */
+  _cx() { try { return JSON.parse(localStorage.getItem('bp_ge_cancelled') || '{}') || {}; } catch (e) { return {}; } },
+  _setCancelled(code, info) { const m = this._cx(); m[code] = info; try { localStorage.setItem('bp_ge_cancelled', JSON.stringify(m)); } catch (e) { } },
+  isCancelled(code) { return !!(code && this._cx()[code]); },
+  /** 이 모임 링크로 받은 내 일정: 취소됨 표시 + 알람 끔. 새로 바뀐 일정 수 */
+  _applyCancelToSchedules(code, quiet) {
+    let n = 0; const names = [];
+    (State.schedules || []).forEach(s => {
+      if (!s || s.groupCode !== code || s.groupCancelled) return;
+      try { if (typeof Timeline !== 'undefined' && Timeline.clearSchedAlarms) Timeline.clearSchedAlarms(s, true); } catch (e) { }
+      s.alarmOff = true; s.groupCancelled = { at: new Date().toISOString() };
+      n++; names.push(`${U.fmtDateShort ? U.fmtDateShort(new Date(s.date)) : ''} ${(s.course && s.course.name) || ''}`.trim());
+    });
+    if (n) {
+      State.saveSchedules();
+      try { if (window.NativeApp && NativeApp.resyncAlarms) NativeApp.resyncAlarms(); } catch (e) { }
+      if (!quiet) U.toast(`📢 총무가 ${names[0]} 모임을 취소했어요 · 이 모임 알람을 껐어요`, 4500);
+    }
+    return n;
+  },
+  /** 서버에 물어서 취소된 모임 반영 (내 일정의 단체 코드 + 단체 목록). 바뀐 게 있으면 true */
+  async syncCancelled(extra) {
+    const codes = new Set(extra || []);
+    (State.schedules || []).forEach(s => { if (s && s.groupCode && !s.groupCancelled) codes.add(s.groupCode); });
+    (this.cachedList() || []).forEach(x => { if (x && x.code) codes.add(x.code); });
+    const list = [...codes].filter(c => /^[0-9a-f]{16}$/.test(c)).slice(0, 50);
+    if (!list.length) return false;
+    let r;
+    try { r = await this.rpc('ge_cancelled', { p_codes: list }, true); } catch (e) { return false; }   // 서버에 아직 없으면 조용히 넘어감
+    if (!Array.isArray(r)) return false;
+    let changed = false;
+    r.forEach(x => {
+      if (!x || !x.code) return;
+      if (!this.isCancelled(x.code)) { this._setCancelled(x.code, { at: x.cancelled_at || '', note: x.note || '' }); changed = true; }
+      if (this._applyCancelToSchedules(x.code)) changed = true;
+    });
+    return changed;
   },
 
   /* ── 상세 (우리 조 시간표) ── */
@@ -822,7 +951,10 @@ const Group = {
     const needRide = e.members.filter(m => m.transport === 'ride' && !m.car_driver_id && m.status !== 'no');
 
     // 총무가 바꾼 내용 / 내 일정과 다른 점 안내
-    const notices = this._noticesHTML(e, me);
+    let notices = this._noticesHTML(e, me);
+    if (this.isCancelled(this.code)) {
+      notices = `<div class="gp-notice gp-cancelled"><b>🚫 취소된 모임이에요</b><div>${owner ? '참석자 앱에도 취소됨으로 보이고, 이 모임 알람은 꺼져요.' : '총무가 이 모임을 취소했어요. 이 모임으로 받은 일정의 알람은 꺼 두었어요.'}</div>${owner ? `<button onclick="Group._offerGroupCancelNotice(Group.ev, true)">단톡에 취소 알리기</button>` : ''}</div>` + notices;
+    }
 
     // 내 응답 패널 (총무가 아닐 때)
     const pending = e.members.filter(m => !m.is_owner && m.status !== 'yes' && m.status !== 'no');
