@@ -60,7 +60,7 @@ jobs:
           case "$KS" in MII*) T='키 파일(PKCS12)';; /u3+7Q*) T='키 파일(JKS)';; base64*|*keystore*) T='명령어·파일 이름 글자 (터미널 명령을 그대로 붙여 넣은 것 같아요)';; *) T='알 수 없는 글자';; esac
           echo "ANDROID_KEYSTORE_B64 글자 수=${#KS} · 종류=$T"
           printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/upload.jks" 2>/dev/null || printf '%s' "$KS" | base64 -d --ignore-garbage > "$RUNNER_TEMP/upload.jks" || { echo "::error::키 파일 값을 풀 수 없어요 (글자 수 ${#KS}, $T). 터미널 명령을 실행한 뒤 복사된 긴 글자를 붙여 넣어 주세요."; exit 1; }
-          echo "풀어 낸 키 파일 크기: $(wc -c < "$RUNNER_TEMP/upload.jks") 바이트 (buddy-release.keystore 는 2,700)
+          echo "풀어 낸 키 파일 크기: $(wc -c < "$RUNNER_TEMP/upload.jks") 바이트 (buddy-release.keystore 는 2,700)"
           keytool -list -keystore "$RUNNER_TEMP/upload.jks" -storepass "$KS_PW" -alias "$KS_ALIAS" >/dev/null || { echo "::error::키 파일 비밀번호나 키 이름(ANDROID_KEY_ALIAS)이 맞지 않아요."; exit 1; }
           echo "플레이에 등록된 업로드 키와 같은지 확인용 SHA1 (D3:26:0D:07 … E0:20 이어야 해요):"
           keytool -list -v -keystore "$RUNNER_TEMP/upload.jks" -storepass "$KS_PW" -alias "$KS_ALIAS" | grep -E "SHA1" || true
