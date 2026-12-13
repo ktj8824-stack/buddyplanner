@@ -12,6 +12,8 @@ const Register = {
   hasMeal: false,
   mealDuration: PRE_MEAL_DEFAULT,
   mealMeetTime: '',
+  pickupMeetTime: '',
+  pickupWait: PICKUP_WAIT_DEFAULT,
   mealRestaurant: null,
   hasPostMeal: false,
   postMealRestaurant: null,
@@ -52,6 +54,7 @@ const Register = {
     this.hasMeal = false;
     this.mealDuration = PRE_MEAL_DEFAULT;
     this.mealMeetTime = '';
+    this.pickupMeetTime = ''; this.pickupWait = PICKUP_WAIT_DEFAULT;
     this.mealRestaurant = null;
     this.hasPostMeal = false;
     this.postMealRestaurant = null;
@@ -221,6 +224,7 @@ const Register = {
     this.hasMeal = s.hasMeal;
     this.mealDuration = s.mealDuration;
     this.mealMeetTime = s.mealMeetTime || '';
+    this.pickupMeetTime = s.pickupMeetTime || ''; this.pickupWait = PICKUP_WAIT_OPTS.includes(+s.pickupWait) ? +s.pickupWait : PICKUP_WAIT_DEFAULT;
     this.mealRestaurant = s.mealRestaurant;
     this.hasPostMeal = s.hasPostMeal || false;
     this.postMealRestaurant = s.postMealRestaurant || null;
@@ -422,7 +426,7 @@ ${R ? '' : this._playHTML()}
                 <div class="v2-opt-sub meal-body ${this.hasPostMeal ? 'show' : ''}" id="postmeal-body">
                   <div class="r-meal-row">
                     <button class="v2-field" onclick="Register.openRestaurantPicker('post')"><span>뒤풀이 식당</span><b class="${!this.postMealRestaurant ? 'is-empty' : ''}" id="r-post-restaurant">${this.postMealRestaurant ? U.esc(this.postMealRestaurant.name) : '식당 고르기 (반경 10km)'}</b></button>
-                    <label class="v2-field r-meet-at"><span>만나는 시간</span><b class="${this.afterMeet && this.afterMeet.mode === 'place' && this.afterMeet.time ? '' : 'is-empty'}" id="r-post-meet-t">${this._meetTxt(this.afterMeet && this.afterMeet.mode === 'place' ? this.afterMeet.time : '')}</b><input type="time" id="r-post-meet" value="${U.esc(this.afterMeet && this.afterMeet.mode === 'place' ? (this.afterMeet.time || '') : '')}" onchange="Register.setPostMeet(this.value)" aria-label="뒤풀이 식당에서 만나는 시간"></label>
+                    <label class="v2-field r-meet-at"><span>만나는 시간</span><b class="${this.afterMeet && this.afterMeet.mode === 'place' && this.afterMeet.time ? '' : 'is-empty'}" id="r-post-meet-t">${this._postMeetTxt()}</b><input type="time" id="r-post-meet" value="${U.esc(this.afterMeet && this.afterMeet.mode === 'place' ? (this.afterMeet.time || '') : (this._autoPostMeet() || ''))}" onchange="Register.setPostMeet(this.value)" aria-label="뒤풀이 식당에서 만나는 시간"></label>
                   </div>
                   <div class="v2-after-l">머무는 시간</div>
                   <div class="v2-opts" id="r-postmeal-pills" style="grid-template-columns:repeat(${POST_MEAL_OPTS.length},1fr);">
@@ -433,9 +437,17 @@ ${R ? '' : this._playHTML()}
               <div class="v2-opt-row">
                 <div class="r"><span>동반자 픽업 · 집결지</span>${sw('meeting-toggle', this.hasMeetingPoint, 'Register.toggleMeetingPoint()', '집결지')}</div>
                 <div class="v2-opt-sub meal-body ${this.hasMeetingPoint ? 'show' : ''}" id="meeting-body">
-                  <button class="v2-field" style="width:100%;" id="r-meetingpoint-custom" onclick="Register.searchMode='meeting';Register.searchCustomAddress()"><span>친구 집·집결지</span><b class="${this.meetingPointObj ? '' : 'is-empty'}" id="r-meetingpoint-text">${this.meetingPointObj ? U.esc(this.meetingPointObj.name) : '친구 집·집결지 주소 검색'}</b></button>
+                  <div class="r-meal-row">
+                    <button class="v2-field" id="r-meetingpoint-custom" onclick="Register.searchMode='meeting';Register.searchCustomAddress()"><span>친구 집·집결지</span><b class="${this.meetingPointObj ? '' : 'is-empty'}" id="r-meetingpoint-text">${this.meetingPointObj ? U.esc(this.meetingPointObj.name) : '친구 집·집결지 주소 검색'}</b></button>
+                    <label class="v2-field r-meet-at"><span>만나는 시간</span><b class="${this.pickupMeetTime ? '' : 'is-empty'}" id="r-pick-meet-t">${this._pickupMeetTxt()}</b><input type="time" id="r-pick-meet" value="${U.esc(this.pickupMeetTime || this._autoPickupMeet() || '')}" onchange="Register.setPickupMeet(this.value)" aria-label="픽업 장소에서 만나는 시간"></label>
+                  </div>
                   <div id="r-pickups">${this._pickupsHTML()}</div>
-                  <p class="v2-hint" style="margin-top:8px;">들르는 곳마다 태우는 시간 10분이 자동으로 들어가요 · 넣은 순서대로 들러요</p>
+                  <div class="v2-after-l">기다리는 시간 (태우기)</div>
+                  <div class="v2-opts" id="pick-wait-pills" style="grid-template-columns:repeat(${PICKUP_WAIT_OPTS.length},1fr);">
+                    ${PICKUP_WAIT_OPTS.map(t => `<button class="pill ${t === this.pickupWait ? 'on' : ''}" data-t="${t}" onclick="Register.setPickupWait(${t},this)">${t}분</button>`).join('')}
+                  </div>
+                  <p class="v2-hint" id="r-pick-hint" style="margin-top:8px;">${this._pickupHint()}</p>
+                  <p class="v2-hint" style="margin-top:4px;">픽업 장소가 여러 곳이면 들르는 곳마다 기다리는 시간이 들어가요 · 넣은 순서대로 들러요</p>
                 </div>
               </div>
               ${R ? `<div class="v2-opt-row" id="r-after">
@@ -575,6 +587,7 @@ ${this._afterHTML()}
     if (!pv) return;
     { const h = U.$('#r-rep-hint'); if (h) h.textContent = this._repeatHint(); }
     { const h = U.$('#r-meal-hint'); if (h) h.textContent = this._mealHint(); this._syncMealMeet(); }
+    this._syncPickupMeet(); this._syncPostMeet();
     if (!(okCourse && okTime && okStart)) { pv.textContent = this._previewEmpty(); return; }
     const meal = this.hasMeal && this.mealRestaurant && this.mealRestaurant.lat;
     const manner = this.kind !== 'round' ? SCHED_KINDS[this.kind].early : meal ? 30 : 40;
@@ -583,12 +596,13 @@ ${this._afterHTML()}
     const mp = this.hasMeetingPoint && this.meetingPointObj && this.meetingPointObj.lat ? this.meetingPointObj : null;
     const ch = mp ? this._estChain(mp) : { min: 0, last: null };
     const from = ch.last || st;
-    const lead = mp ? this.estimateDriveMin(st.lng, st.lat, mp.lng, mp.lat) + 10 + ch.min : 0;
+    const lead = mp ? this.estimateDriveMin(st.lng, st.lat, mp.lng, mp.lat) + this.pickupWait + ch.min : 0;
     if (meal) travel = lead + this.estimateDriveMin(from.lng, from.lat, this.mealRestaurant.lng, this.mealRestaurant.lat) + this.mealDuration + this._restToGolf();
     else travel = lead + this.estimateDriveMin(from.lng, from.lat, this.course.lng, this.course.lat);
     const tee = this.timeH * 60 + this.timeM;
     let dep = tee - manner - travel;
     if (meal && /^\d\d:\d\d$/.test(this.mealMeetTime || '')) { const [a, b] = this.mealMeetTime.split(':').map(Number); dep = a * 60 + b - lead - this.estimateDriveMin(from.lng, from.lat, this.mealRestaurant.lng, this.mealRestaurant.lat); }
+    if (mp && /^\d\d:\d\d$/.test(this.pickupMeetTime || '')) { const [a, b] = this.pickupMeetTime.split(':').map(Number); dep = a * 60 + b - this.estimateDriveMin(st.lng, st.lat, mp.lng, mp.lat); }   // 12/14: 픽업 시간을 정했으면 그 시각 기준
     const prep = dep - this.prep;
     const f = (x) => { x = ((x % 1440) + 1440) % 1440; return this._hm(Math.floor(x / 60), x % 60); };
     pv.innerHTML = `미리 계산한 일정(어림) <b>준비 ${f(prep)} → 출발 ${f(dep)} → ${(SCHED_KINDS[this.kind] || SCHED_KINDS.round).start} ${f(tee)}</b>`;
@@ -708,7 +722,7 @@ ${this._afterHTML()}
     const manner = this.kind !== 'round' ? K.early : meal ? 30 : 40;
     const mp = this.hasMeetingPoint && this.meetingPointObj && this.meetingPointObj.lat ? this.meetingPointObj : null;
     const ch = mp ? this._estChain(mp) : { min: 0, last: null };
-    const from = ch.last || st, lead = mp ? this.estimateDriveMin(st.lng, st.lat, mp.lng, mp.lat) + 10 + ch.min : 0;
+    const from = ch.last || st, lead = mp ? this.estimateDriveMin(st.lng, st.lat, mp.lng, mp.lat) + this.pickupWait + ch.min : 0;
     const travel = meal ? lead + this.estimateDriveMin(from.lng, from.lat, this.mealRestaurant.lng, this.mealRestaurant.lat) + this.mealDuration + (this.mealRestaurant.distMin || 15)
       : lead + this.estimateDriveMin(from.lng, from.lat, this.course.lng, this.course.lat);
     const f = x => { x = ((x % 1440) + 1440) % 1440; return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
@@ -1028,7 +1042,7 @@ ${this._afterHTML()}
   },
 
   _refreshAfter() {
-    { const i = U.$('#r-post-meet'), am = this.afterMeet || {}; if (i) { const v = am.mode === 'place' ? (am.time || this._defaultMeetTime('place')) : ''; i.value = v; this._setMeetTxt('#r-post-meet-t', v); } }
+    this._syncPostMeet();
     const el = U.$('#r-after'); if (el) el.innerHTML = this._afterHTML();
   },
 
@@ -1188,7 +1202,7 @@ ${this._afterHTML()}
     this.startPoint = ['집', '회사'].includes(l.startPoint) ? l.startPoint : '직접 입력';
     if (this.startPoint === '직접 입력') this.customStartObj = { name: l.startAddress, lat: l.startLat, lng: l.startLng };
     this.hasMeetingPoint = !!l.hasMeetingPoint; this.meetingPointObj = l.meetingPointObj || null;
-    this.hasMeal = !!l.hasMeal; this.mealDuration = l.mealDuration || PRE_MEAL_DEFAULT; this.mealMeetTime = l.mealMeetTime || ''; this.mealRestaurant = l.mealRestaurant || null;
+    this.hasMeal = !!l.hasMeal; this.mealDuration = l.mealDuration || PRE_MEAL_DEFAULT; this.mealMeetTime = l.mealMeetTime || ''; this.pickupWait = PICKUP_WAIT_OPTS.includes(+l.pickupWait) ? +l.pickupWait : PICKUP_WAIT_DEFAULT; this.mealRestaurant = l.mealRestaurant || null;
     this.hasPostMeal = !!l.hasPostMeal; this.postMealRestaurant = l.postMealRestaurant || null; this.postMealMin = postMealMinOf(l);
     this.roundLength = ROUND_LENGTHS[l.roundLength] ? l.roundLength : '18';
     this.afterMeet = { mode: 'asap', time: '' };
@@ -1485,7 +1499,7 @@ ${this._afterHTML()}
       let m = null;
       try { m = await TmapAPI.getRouteTime(a.lng, a.lat, p.lng, p.lat); } catch (e) { m = null; }
       if (!m) { out.estimated = true; m = this.estimateDriveMin(a.lng, a.lat, p.lng, p.lat); }
-      out.legs.push(m); out.total += m + 10; out.last = p;
+      out.legs.push(m); out.total += m + this.pickupWait; out.last = p;
     }
     return out;
   },
@@ -1496,7 +1510,7 @@ ${this._afterHTML()}
   /** 미리 계산(어림): 첫 픽업 → 2번째 → 3번째 이동 + 들를 때마다 10분, 마지막 들르는 곳 */
   _estChain(mp) {
     let min = 0, last = mp;
-    this._extraStops().forEach(p => { min += this.estimateDriveMin(last.lng, last.lat, p.lng, p.lat) + 10; last = p; });
+    this._extraStops().forEach(p => { min += this.estimateDriveMin(last.lng, last.lat, p.lng, p.lat) + this.pickupWait; last = p; });
     return { min, last };
   },
 
@@ -1545,7 +1559,7 @@ ${this._afterHTML()}
   setPostMeet(v) {
     const ok = /^\d\d:\d\d$/.test(v || '');
     this.afterMeet = ok ? { mode: 'place', time: v } : { mode: 'asap', time: '' };
-    this._setMeetTxt('#r-post-meet-t', ok ? v : '');
+    this._syncPostMeet();
     this._refreshAfter(); this.updateProgress(); U.haptic();
   },
   /** 만나는 시간 글자: '오전'은 작게 붙여 좁은 칸에서도 안 잘리게 (12/04) */
@@ -1574,6 +1588,77 @@ ${this._afterHTML()}
     const b = U.$('#r-meal-meet-t'); if (b) { b.innerHTML = this._mealMeetTxt(); b.classList.toggle('is-empty', !this.mealMeetTime); }
     const i = U.$('#r-meal-meet'); if (i && !this.mealMeetTime) i.value = this._autoMealMeet() || '';
   },
+  /** ── 픽업 (12/14): 만나는 시간을 정하면 그 시각 기준, 비우면 다음 장소(식당·골프장)에 맞춰 자동 ── */
+  setPickupMeet(v) {
+    const ok = /^\d\d:\d\d$/.test(v || '');
+    if (ok && this._mealMeetAfterTee(v)) { U.toast(`⚠️ 티오프(${this._ampm(this.timeH, this.timeM)})보다 늦은 시각이에요. 오전·오후를 확인해 주세요`, 3500); this._syncPickupMeet(); return; }
+    this.pickupMeetTime = ok ? v : '';
+    this.updateProgress(); U.haptic();
+  },
+  setPickupWait(t, btn) { this.pickupWait = t; U.$$('#pick-wait-pills .pill').forEach(b => b.classList.toggle('on', b === btn)); this.updateProgress(); U.haptic(); },
+  /** 픽업 장소를 떠나야 하는 가장 늦은 시각 → 자동 만나는 시각 = 그 시각 - 기다리는 시간 */
+  _pickupTimes() {
+    const mp = this.hasMeetingPoint && this.meetingPointObj && this.meetingPointObj.lat ? this.meetingPointObj : null;
+    if (!mp || this.timeH == null || !(this.course && this.course.lat)) return null;
+    const ch = this._estChain(mp), L = ch.last || mp, tee = this.timeH * 60 + this.timeM;
+    const meal = this.hasMeal && this.mealRestaurant && this.mealRestaurant.lat;
+    let target, toName;
+    if (meal) {
+      const mt = this.mealMeetTime || this._autoMealMeet(); const [a, b] = mt.split(':').map(Number);
+      target = a * 60 + b - this.estimateDriveMin(L.lng, L.lat, this.mealRestaurant.lng, this.mealRestaurant.lat); toName = this.mealRestaurant.name;
+    } else {
+      const manner = this.kind !== 'round' ? (SCHED_KINDS[this.kind] || {}).early || 0 : 40;
+      target = tee - manner - this.estimateDriveMin(L.lng, L.lat, this.course.lng, this.course.lat); toName = this.course.name;
+    }
+    const latestLeave = target - ch.min;            // 첫 픽업 장소를 떠나야 하는 가장 늦은 시각
+    return { latestLeave, auto: latestLeave - this.pickupWait, toName };
+  },
+  _hmOf(x) { return this._hm(Math.floor(((x % 1440) + 1440) % 1440 / 60), ((x % 60) + 60) % 60); },
+  _autoPickupMeet() { const t = this._pickupTimes(); return t ? this._hmOf(t.auto) : ''; },
+  _pickupMeetTxt() {
+    if (this.pickupMeetTime) return this._meetTxt(this.pickupMeetTime);
+    const a = this._autoPickupMeet();
+    return a ? this._meetTxt(a).replace('<small>', '<small>자동 ') : '자동';
+  },
+  _syncPickupMeet() {
+    const b = U.$('#r-pick-meet-t'); if (b) { b.innerHTML = this._pickupMeetTxt(); b.classList.toggle('is-empty', !this.pickupMeetTime); }
+    const i = U.$('#r-pick-meet'); if (i && !this.pickupMeetTime) i.value = this._autoPickupMeet() || '';
+    const h = U.$('#r-pick-hint'); if (h) h.textContent = this._pickupHint();
+  },
+  _pickupHint() {
+    if (!this.meetingPointObj) return '픽업 장소를 고르고, 만나는 시간을 넣으면 그 시각에 맞춰 출발 시간을 계산해요';
+    const t = this._pickupTimes();
+    if (!t) return '골프장과 티오프 시간을 넣으면 만나는 시간을 자동으로 잡아요';
+    if (!this.pickupMeetTime) return `(자동) ${this._hmOf(t.auto)} 픽업 → ${this.pickupWait}분 기다림 → ${this._hmOf(t.latestLeave)} 출발 → ${t.toName}`;
+    const [a, b] = this.pickupMeetTime.split(':').map(Number), leave = a * 60 + b + this.pickupWait;
+    if (leave > t.latestLeave) return `⚠️ ${this._hmOf(leave)}에 출발하면 ${t.toName}에 ${leave - t.latestLeave}분 늦어요`;
+    const spare = t.latestLeave - leave;
+    return `${this.pickupMeetTime} 픽업 → ${this._hmOf(leave)} 출발 → ${t.toName}${spare >= 10 ? ` (여유 ${spare}분)` : ''}`;
+  },
+
+  /** ── 뒤풀이 (12/14): 만나는 시간을 비우면 '라운딩 끝 → 샤워 → 이동'으로 식당 도착 시각을 자동으로 보여 줌 ── */
+  _autoPostMeet() {
+    if (!this.hasPostMeal || !this.postMealRestaurant || this.timeH == null) return '';
+    const fake = {
+      date: this.date || new Date(), teeOff: this._hm(this.timeH, this.timeM || 0),
+      prepTime: this.prep || 30, travelTime: 60, course: this.course || { name: '' }, startPoint: '집',
+      hasMeal: false, roundLength: this.roundLength, showerMin: this.showerMin, kind: this.kind, playMin: this.playMin,
+      hasPostMeal: true, postMealRestaurant: this.postMealRestaurant, postMealMin: this.postMealMin, afterMeet: { mode: 'asap', time: '' }
+    };
+    try { State.calculateTimeline(fake); } catch (e) { return ''; }
+    return (fake.timeline && fake.timeline.postMealStart) || '';
+  },
+  _postMeetSet() { const am = this.afterMeet || {}; return am.mode === 'place' && /^\d\d:\d\d$/.test(am.time || '') ? am.time : ''; },
+  _postMeetTxt() {
+    const v = this._postMeetSet(); if (v) return this._meetTxt(v);
+    const a = this._autoPostMeet();
+    return a ? this._meetTxt(a).replace('<small>', '<small>자동 ') : '자동';
+  },
+  _syncPostMeet() {
+    const b = U.$('#r-post-meet-t'); if (b) { b.innerHTML = this._postMeetTxt(); b.classList.toggle('is-empty', !this._postMeetSet()); }
+    const i = U.$('#r-post-meet'); if (i) i.value = this._postMeetSet() || this._autoPostMeet() || '';
+  },
+
   _mealHint() {
     if (!this.mealRestaurant) return '식당을 고르고, 만나는 시간을 넣으면 그 시각에 맞춰 일어날 시간을 계산해요';
     const meet = this.mealMeetTime || this._autoMealMeet();
@@ -1907,6 +1992,7 @@ ${this._afterHTML()}
     }
     if (this.hasMeal && !this.mealRestaurant) { U.toast('⚠️ 식당을 선택하거나 식사를 끄세요'); return; }
     if (this.hasMeal && this._mealMeetAfterTee(this.mealMeetTime)) { U.toast(`⚠️ 식당에서 만나는 시간이 티오프(${this._ampm(this.timeH, this.timeM)})보다 늦어요. 오전·오후를 확인해 주세요`, 3500); return; }
+    if (this.hasMeetingPoint && this.meetingPointObj && this._mealMeetAfterTee(this.pickupMeetTime)) { U.toast(`⚠️ 픽업 시간이 티오프(${this._ampm(this.timeH, this.timeM)})보다 늦어요. 오전·오후를 확인해 주세요`, 3500); return; }
     if (this.hasPostMeal && !this.postMealRestaurant) { U.toast('⚠️ 뒤풀이 식당을 고르거나 뒤풀이를 꺼 주세요'); return; }
     // 무료 회원 일정 개수 제한 (수정은 제외)
     if (this.editIdx === null && !Billing.guardScheduleLimit()) return;
@@ -1978,7 +2064,7 @@ ${this._afterHTML()}
           if (!rtMeetToRest) rtMeetToRest = await TmapAPI.getRouteTime(L.lng, L.lat, this.mealRestaurant.lng, this.mealRestaurant.lat) || (estimated = true, this.estimateDriveMin(L.lng, L.lat, this.mealRestaurant.lng, this.mealRestaurant.lat));
           travelToRest = chain.total + rtMeetToRest;
 
-          const meetWaitTime = 10;
+          const meetWaitTime = this.pickupWait;
           const meetArrivalTime = new Date(restArrivalTime.getTime() - travelToRest * 60000 - meetWaitTime * 60000);
 
           // 출발지 -> 집결지
@@ -2007,7 +2093,7 @@ ${this._afterHTML()}
           if (!rtMeetToGolf) rtMeetToGolf = await TmapAPI.getRouteTime(L.lng, L.lat, this.course.lng, this.course.lat) || (estimated = true, this.estimateDriveMin(L.lng, L.lat, this.course.lng, this.course.lat));
           rtMeetToGolf += chain.total;
           
-          const meetWaitTime = 10;
+          const meetWaitTime = this.pickupWait;
           const meetArrivalTime = new Date(arrivalTime.getTime() - rtMeetToGolf * 60000 - meetWaitTime * 60000);
 
           // 출발지 -> 집결지
@@ -2040,6 +2126,8 @@ ${this._afterHTML()}
       hasMeal: this.hasMeal,
       mealDuration: this.mealDuration,
       mealMeetTime: this.hasMeal && this.mealRestaurant ? (this.mealMeetTime || '') : '',
+      pickupMeetTime: this.hasMeetingPoint && this.meetingPointObj ? (this.pickupMeetTime || '') : '',
+      pickupWait: this.pickupWait,
       mealRestaurant: this.mealRestaurant,
       hasPostMeal: this.hasPostMeal,
       postMealRestaurant: this.postMealRestaurant,

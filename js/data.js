@@ -150,6 +150,8 @@ const POST_MEAL_OPTS = [60, 90, 120, 150];   // 뒤풀이 머무는 시간 (12/0
 const POST_MEAL_DEFAULT = 60;
 const PRE_MEAL_OPTS = [20, 30, 40];             // 라운딩 전 식사 시간 (12/04)
 const PRE_MEAL_DEFAULT = 30;
+const PICKUP_WAIT_OPTS = [5, 10, 15];        // 픽업에서 기다리는 시간 (12/14)
+const PICKUP_WAIT_DEFAULT = 10;
 const postMealMinOf = (s) => POST_MEAL_OPTS.includes(Number(s && s.postMealMin)) ? Number(s.postMealMin) : POST_MEAL_DEFAULT;
 
 /* ── 일정 종류: 라운딩 · 스크린 · 연습장 · 파3 (11/30)
@@ -286,9 +288,13 @@ const State = {
       
       if (s.hasMeetingPoint && s.meetingPointObj) {
         const meetToRest = s.travelToRestaurant || 30;
-        const meetDepart = mealStart - meetToRest;
-        const meetWaitTime = 10;
-        const meetArrival = meetDepart - meetWaitTime;
+        const meetWaitTime = PICKUP_WAIT_OPTS.includes(+s.pickupWait) ? +s.pickupWait : PICKUP_WAIT_DEFAULT;
+        // 12/14: 픽업에서 만나는 시각(pickupMeetTime)을 정했으면 그 시각 기준, 아니면 식당 시간에서 거꾸로
+        const pk = this._pickupAt(s, teeTotal);
+        const latestDepart = mealStart - meetToRest;
+        const meetArrival = pk != null ? pk : latestDepart - meetWaitTime;
+        const meetDepart = pk != null ? pk + meetWaitTime : latestDepart;
+        const pickupLate = pk != null && meetDepart > latestDepart ? meetDepart - latestDepart : 0;
         const homeToMeet = s.travelToMeeting || 30;
         const homeDepart = meetArrival - homeToMeet;
         const prepStart = homeDepart - (s.prepTime || 30);
@@ -301,6 +307,7 @@ const State = {
           meetingPointName: s.meetingPointObj.name || '모임장소',
           meetArrival: this.mToTime(meetArrival),
           meetDepart: this.mToTime(meetDepart),
+          pickupLate,
           meetTravelDur: meetToRest,
           mealStart: this.mToTime(mealStart),
           mealDuration: s.mealDuration || 30,
@@ -339,11 +346,14 @@ const State = {
       }
     } else {
       if (s.hasMeetingPoint && s.meetingPointObj) {
-        const meetWaitTime = 10;
+        const meetWaitTime = PICKUP_WAIT_OPTS.includes(+s.pickupWait) ? +s.pickupWait : PICKUP_WAIT_DEFAULT;
         const homeToMeet = s.travelToMeeting || 30;
         const meetToGolf = (s.travelTime || 70) - homeToMeet - meetWaitTime;
-        const meetDepart = arrival - meetToGolf;
-        const meetArrival = meetDepart - meetWaitTime;
+        const pk = this._pickupAt(s, teeTotal);
+        const latestDepart = arrival - meetToGolf;
+        const meetArrival = pk != null ? pk : latestDepart - meetWaitTime;
+        const meetDepart = pk != null ? pk + meetWaitTime : latestDepart;
+        const pickupLate = pk != null && meetDepart > latestDepart ? meetDepart - latestDepart : 0;
         const homeDepart = meetArrival - homeToMeet;
         const prepStart = homeDepart - (s.prepTime || 30);
         
@@ -355,6 +365,7 @@ const State = {
           meetingPointName: s.meetingPointObj.name || '모임장소',
           meetArrival: this.mToTime(meetArrival),
           meetDepart: this.mToTime(meetDepart),
+          pickupLate,
           meetTravelDur: meetToGolf,
           arrival: this.mToTime(arrival),
           teeOff: s.teeOff,
@@ -394,7 +405,7 @@ const State = {
       const pk = [];
       s.extraPickups.forEach((p, i) => {
         const leg = Number(legs[i]) > 0 ? Number(legs[i]) : 15;
-        t += leg; const arrive = t; t += 10;
+        t += leg; const arrive = t; t += (PICKUP_WAIT_OPTS.includes(+s.pickupWait) ? +s.pickupWait : PICKUP_WAIT_DEFAULT);
         pk.push({ name: (p && p.name) || `${i + 2}번째 픽업`, lat: p && p.lat, lng: p && p.lng, leg, arrive: this.mToTime(arrive), depart: this.mToTime(t) });
       });
       tl.pickups = pk;
@@ -465,7 +476,15 @@ const State = {
   },
 
   /** 타임라인 계산 방식 번호. 계산 방식이 바뀌면 올림 → 예전 방식으로 저장된 타임라인은 불러올 때 다시 계산 */
-  TL_VER: 3,
+  TL_VER: 4,
+  /** 픽업에서 만나기로 한 시각(분, 티오프와 같은 날 기준) — 없으면 null */
+  _pickupAt(s, teeTotal) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(s.pickupMeetTime || ''));
+    if (!m) return null;
+    let v = +m[1] * 60 + +m[2];
+    if (v > teeTotal) v -= 1440;
+    return v;
+  },
 
   /** 타임라인 시각(HH:MM)을 실제 날짜·시각으로. 티오프 전 단계가 티오프보다 늦은 시각이면 자정을 넘긴 것 → 전날 */
   tlAt(s, timeStr) {
