@@ -386,6 +386,12 @@ const U = {
     C.Plugins = C.Plugins || {};
     const P = C.Plugins.KakaoShare || (typeof C.registerPlugin === 'function' ? (C.Plugins.KakaoShare = C.registerPlugin('KakaoShare')) : null);
     if (!P || !feed || !feed.content) return false;
+    // 12/19: 카카오 SDK 준비는 로그인 화면에서만 하고 있어서, 자동 로그인으로 바로 들어온 사람은 공유가 실패하고
+    //   '복사'로만 넘어가던 문제 → 공유 직전에 한 번 준비 (여러 번 해도 괜찮음)
+    try {
+      const KL = C.Plugins.CapacitorKakaoLogin || (typeof C.registerPlugin === 'function' ? (C.Plugins.CapacitorKakaoLogin = C.registerPlugin('CapacitorKakaoLogin')) : null);
+      if (KL && KL.initialize && !this._kakaoInited) { await KL.initialize({ appKey: (window.APP_CONFIG || {}).KAKAO_NATIVE_APP_KEY || '' }); this._kakaoInited = true; }
+    } catch (e) { console.warn('[KakaoShare] 카카오 준비 실패', e); }
     const lk = (l) => { l = l || {}; const o = {}; if (l.webUrl) o.web_url = l.webUrl; if (l.mobileWebUrl) o.mobile_web_url = l.mobileWebUrl; return o; };
     const c = feed.content;
     const t = {
@@ -418,6 +424,10 @@ const U = {
   async shareOut({ title = '', text = '', url = '' } = {}) {
     const full = url && text.indexOf(url) < 0 ? `${text}\n${url}` : text;
     try {
+      // 안드로이드 앱: 카카오톡으로 글을 바로 보냄 (카톡이 없으면 휴대폰 공유 창)
+      const KS = this.isNativeApp() && window.Capacitor.getPlatform && Capacitor.getPlatform() === 'android'
+        && (Capacitor.Plugins.KakaoShare || (Capacitor.registerPlugin && (Capacitor.Plugins.KakaoShare = Capacitor.registerPlugin('KakaoShare'))));
+      if (KS && KS.shareText) { await KS.shareText({ text: full, title }); return true; }
       const Share = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Share;
       if (Share) { await Share.share({ title, text: full }); return true; }
       if (navigator.share) { await navigator.share({ title, text: full }); return true; }

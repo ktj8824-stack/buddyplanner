@@ -62,4 +62,32 @@ public class KakaoSharePlugin extends Plugin {
             call.reject(String.valueOf(t.getMessage()));
         }
     }
+
+    /** 카드 공유가 안 될 때: 카카오톡으로 글을 바로 보냄 → 카톡이 없으면 휴대폰 공유 창 */
+    @PluginMethod
+    public void shareText(PluginCall call) {
+        String text = call.getString("text", "");
+        String title = call.getString("title", "");
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_TEXT, text);
+            send.setPackage("com.kakao.talk");
+            send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                getContext().startActivity(send);
+            } catch (Throwable notInstalled) {
+                Intent any = new Intent(Intent.ACTION_SEND);
+                any.setType("text/plain");
+                any.putExtra(Intent.EXTRA_TEXT, text);
+                Intent chooser = Intent.createChooser(any, title);
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(chooser);
+            }
+            call.resolve();
+        } catch (Throwable t) {
+            Log.w(TAG, "글 공유 실패", t);
+            call.reject(String.valueOf(t.getMessage()));
+        }
+    }
 }
