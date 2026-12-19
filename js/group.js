@@ -61,8 +61,43 @@ const Group = {
 
   /** 캘린더 표시용: 내 단체 일정 목록 (마지막으로 받은 목록을 기기에 저장해 두고 씀) */
   cachedList() {
-    if (this.list && this.list.length) return this.list;
-    try { return JSON.parse(localStorage.getItem('bp_ge_list') || '[]') || []; } catch (e) { return []; }
+    let base = this.list && this.list.length ? this.list : null;
+    if (!base) { try { base = JSON.parse(localStorage.getItem('bp_ge_list') || '[]') || []; } catch (e) { base = []; } }
+    return this._withJoined(base);
+  },
+  /* 12/19: 앱에서 단체 링크를 열면 '내 단체 일정'에 바로 들어감 (로그인 없어도) · 지우면 목록·달력에서 빠짐 */
+  _joined() { try { return JSON.parse(localStorage.getItem('bp_ge_joined') || '{}') || {}; } catch (e) { return {}; } },
+  _hidden() { try { return JSON.parse(localStorage.getItem('bp_ge_hidden') || '{}') || {}; } catch (e) { return {}; } },
+  _remember(e) {
+    if (!e || !this.code || !U.isNativeApp()) return;
+    const all = this._joined();
+    all[this.code] = { code: this.code, title: e.title, course_name: (e.course || {}).name || '', round_date: e.round_date, tee_off: e.tee_off, i_am_owner: !!e.i_am_owner,
+      yes_count: e.members.filter(m => m.status === 'yes').length, total: e.members.length, joined_at: (all[this.code] || {}).joined_at || Date.now() };
+    this._save('bp_ge_joined', all);
+    const h = this._hidden(); if (h[this.code]) { delete h[this.code]; this._save('bp_ge_hidden', h); }   // 지웠던 모임 링크를 다시 열면 다시 들어옴
+  },
+  _withJoined(list) {
+    const hid = this._hidden(); const seen = {}; const out = [];
+    (list || []).forEach(x => { if (x && x.code && !hid[x.code] && !seen[x.code]) { seen[x.code] = 1; out.push(x); } });
+    Object.values(this._joined()).forEach(x => { if (x && x.code && !hid[x.code] && !seen[x.code]) { seen[x.code] = 1; out.push(x); } });
+    return out.sort((a, b) => String(a.round_date).localeCompare(String(b.round_date)));
+  },
+  /** 단체 일정 지우기: 내 목록·달력에서 빼고, 이 모임으로 만든 내 일정도 지울지 물어봄 */
+  removeMine(code) {
+    code = code || this.code; if (!code) return;
+    const x = this.cachedList().find(v => v.code === code) || {};
+    const owner = x.i_am_owner || (this.ev && this.code === code && this.ev.i_am_owner);
+    if (!confirm(`'${x.title || '이 단체 일정'}'을(를) 내 목록에서 지울까요?${owner ? '\n(다른 참석자 화면에서는 그대로 보여요. 모임 자체를 없애려면 수정에서 모임 취소를 해 주세요)' : ''}`)) return;
+    const linked = (State.schedules || []).filter(sc => sc && sc.groupCode === code);
+    if (linked.length && confirm('이 모임으로 만든 내 일정(출발 시간·알람)도 같이 지울까요?')) {
+      linked.forEach(sc => { try { if (typeof Timeline !== 'undefined' && Timeline.clearSchedAlarms) Timeline.clearSchedAlarms(sc, true); } catch (e) { } });
+      State.schedules = State.schedules.filter(sc => !linked.includes(sc));
+      State.saveSchedules();
+    }
+    const h = this._hidden(); h[code] = Date.now(); this._save('bp_ge_hidden', h);
+    const j = this._joined(); delete j[code]; this._save('bp_ge_joined', j);
+    U.toast('단체 일정을 지웠어요');
+    this.openList();
   },
   _cacheList() { try { localStorage.setItem('bp_ge_list', JSON.stringify((this.list || []).map(x => ({ code: x.code, title: x.title, course_name: x.course_name, round_date: x.round_date, tee_off: x.tee_off, i_am_owner: x.i_am_owner, my_status: x.my_status, yes_count: x.yes_count, total: x.total })))); } catch (e) { } },
   /** 캘린더에서 부름: 서버에서 목록만 새로 받아 저장 (단체 화면은 다시 그리지 않음) */
@@ -78,8 +113,9 @@ const Group = {
   },
 
   async loadList() {
-    if (!this.signedIn()) { this.list = []; this.render(); return; }
-    try { this.list = (await this.rpc('ge_my_list', {})) || []; this._cacheList(); } catch (e) { this.list = this.cachedList(); }
+    if (!this.signedIn()) { this.list = this._withJoined([]); this.render(); return; }
+    try { this.list = (await this.rpc('ge_my_list', {})) || []; this._cacheList(); } catch (e) { try { this.list = JSON.parse(localStorage.getItem('bp_ge_list') || '[]') || []; } catch (er) { this.list = []; } }
+    this.list = this._withJoined(this.list);
     if (this.view === 'list') this.render();
   },
 
@@ -91,6 +127,7 @@ const Group = {
       if (!r || !r.ok) { this.ev = null; this.err = '단체 일정을 찾을 수 없어요. 링크를 다시 확인해 주세요.'; }
       else {
         this.ev = r.event; this.err = '';
+        this._remember(this.ev);
         if (this.ev.my_member_id) { this.pickId = this.ev.my_member_id; this.setMyPick(this.code, this.pickId); }
         if (this.pickId && !this.ev.members.some(m => m.id === this.pickId)) { this.pickId = null; this.setMyPick(this.code, null); }
         if (this._pickFromLink) {
@@ -310,16 +347,16 @@ const Group = {
     const signed = this.signedIn();
     const items = (this.list || []).map(x => `
       <div class="gp-item" onclick="Group.openCode('${U.esc(x.code)}')">
-        <div class="gp-item-top"><span class="gp-item-t">${U.esc(x.title)}</span>${x.i_am_owner ? '<span class="gp-badge">총무</span>' : '<span class="gp-badge sub">참석</span>'}</div>
+        <div class="gp-item-top"><span class="gp-item-t">${U.esc(x.title)}</span>${x.i_am_owner ? '<span class="gp-badge">내가 만든 모임</span>' : '<span class="gp-badge sub">참석</span>'}</div>
         <div class="gp-item-m">⛳ ${U.esc(x.course_name)} · ${this._date(x.round_date)} ${U.esc(x.tee_off)}</div>
         <div class="gp-item-c">참석 ${x.yes_count}/${x.total}</div>
       </div>`).join('');
     const back = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>';
     const cards = (this.list || []).map(x => `
       <div class="v2-card" style="cursor:pointer;" onclick="Group.openCode(${U.jsq(x.code)})">
-        <div class="v2-rcard-top"><b>${U.esc(x.title)}</b><span class="v2-pill ${x.i_am_owner ? 'blue' : 'green'}">${x.i_am_owner ? '총무' : '참석'}</span></div>
+        <div class="v2-rcard-top"><b>${U.esc(x.title)}</b><span class="v2-pill ${x.i_am_owner ? 'blue' : 'green'}">${x.i_am_owner ? '내가 만든 모임' : '참석'}</span></div>
         <div class="v2-hint" style="margin-top:6px;">${U.esc(x.course_name)} · ${this._date(x.round_date)} ${U.esc(x.tee_off)}</div>
-        <div class="v2-rcard-foot"><span class="st">참석 ${x.yes_count}/${x.total}</span><span class="v2-link">열기</span></div>
+        <div class="v2-rcard-foot"><span class="st">참석 ${x.yes_count}/${x.total}</span><span><button class="v2-link" style="color:#dc2626; margin-right:10px;" onclick="event.stopPropagation(); Group.removeMine(${U.jsq(x.code)})">삭제</button><span class="v2-link">열기</span></span></div>
       </div>`).join('');
     el.innerHTML = `
       <div class="v2-pagehead"><button class="v2-iconbtn" style="margin-left:-10px;" onclick="App.navigate('home')" aria-label="뒤로가기">${back}</button><h1 style="font-size:1.25rem;">단체 일정</h1></div>
@@ -332,7 +369,7 @@ const Group = {
         ${cards ? `<div class="v2-sec-title">내 단체 일정</div>${cards}` : `
         <div class="v2-card">
           <div class="v2-h2" style="margin-bottom:10px;">이렇게 써요</div>
-          <div class="v2-hint" style="margin:0; line-height:1.8;">1. 총무가 골프장·날짜·참석자 이름을 넣어 만들어요<br>2. 카톡 단톡방에 링크를 보내요<br>3. 각자 링크를 열고 내 이름을 골라 참석을 눌러요 (로그인 없어도 돼요)<br>4. 단체 톡방에서 차 같이 탈 사람을 얘기하고, 총무가 조·차를 정해요</div>
+          <div class="v2-hint" style="margin:0; line-height:1.8;">1. 모임을 만드는 사람이 골프장·날짜·참석자 이름을 넣어요<br>2. 카톡 단톡방에 공유해요<br>3. 각자 받은 카드에서 일정을 받고 내 이름을 골라 참석을 눌러요 (로그인 없어도 돼요)<br>4. 단체 톡방에서 차 같이 탈 사람을 얘기하고, 만든 사람이 조·차를 정해요</div>
         </div>`}
       </div></div>`;
   },
@@ -931,7 +968,7 @@ const Group = {
     if (n) {
       State.saveSchedules();
       try { if (window.NativeApp && NativeApp.resyncAlarms) NativeApp.resyncAlarms(); } catch (e) { }
-      if (!quiet) U.toast(`📢 총무가 ${names[0]} 모임을 취소했어요 · 이 모임 알람을 껐어요`, 4500);
+      if (!quiet) U.toast(`📢 ${names[0]} 모임이 취소됐어요 · 이 모임 알람을 껐어요`, 4500);
     }
     return n;
   },
@@ -978,7 +1015,7 @@ const Group = {
     const rows = (list) => list.map(m => `
       <div class="gp-mem ${owner ? 'tap' : ''} ${me && me.id === m.id ? 'me' : ''}" ${owner ? `onclick="Group.openAssign(${m.id})"` : ''}>
         ${this._avatar(m.name)}
-        <div class="gp-mem-info"><div class="gp-mem-n">${U.esc(m.name)}${m.is_owner ? ' <span class="gp-badge">총무</span>' : ''}${me && me.id === m.id ? ' <span class="gp-badge sub">나</span>' : ''}</div>
+        <div class="gp-mem-info"><div class="gp-mem-n">${U.esc(m.name)}${m.is_owner ? ' <span class="gp-badge">만든 사람</span>' : ''}${me && me.id === m.id ? ' <span class="gp-badge sub">나</span>' : ''}</div>
           <div class="gp-mem-r">${this._moveText(m)}</div></div>
         ${owner && m.phone && !m.is_owner ? `<button class="gp-sms" onclick="Group.smsMember(${m.id}, event)" aria-label="${U.esc(m.name)}님에게 문자">문자</button>` : ''}
         ${this._statusChip(m)}
@@ -998,7 +1035,7 @@ const Group = {
     // 총무가 바꾼 내용 / 내 일정과 다른 점 안내
     let notices = this._noticesHTML(e, me);
     if (this.isCancelled(this.code)) {
-      notices = `<div class="gp-notice gp-cancelled"><b>🚫 취소된 모임이에요</b><div>${owner ? '참석자 앱에도 취소됨으로 보이고, 이 모임 알람은 꺼져요.' : '총무가 이 모임을 취소했어요. 이 모임으로 받은 일정의 알람은 꺼 두었어요.'}</div>${owner ? `<button onclick="Group._offerGroupCancelNotice(Group.ev, true)">단톡에 취소 알리기</button>` : ''}</div>` + notices;
+      notices = `<div class="gp-notice gp-cancelled"><b>🚫 취소된 모임이에요</b><div>${owner ? '참석자 앱에도 취소됨으로 보이고, 이 모임 알람은 꺼져요.' : '모임을 만든 사람이 이 모임을 취소했어요. 이 모임으로 받은 일정의 알람은 꺼 두었어요.'}</div>${owner ? `<button onclick="Group._offerGroupCancelNotice(Group.ev, true)">단톡에 취소 알리기</button>` : ''}</div>` + notices;
     }
 
     // 내 응답 패널 (총무가 아닐 때)
@@ -1024,7 +1061,7 @@ const Group = {
           <div class="gp-ask">
             <div class="gp-lab">${U.esc(me.name)}님, 어떻게 가세요? <button class="gp-link" onclick="Group.unpick()">내가 아니에요</button></div>
             <div class="gp-opt ${t === 'self' ? 'on' : ''}" onclick="Group.setMove('self')"><div class="gp-rd"></div><div>내 차로 직접 가요<small>같이 탈 사람은 단체 톡방에서 얘기해요</small></div></div>
-            <div class="gp-opt ${t === 'ride' ? 'on' : ''}" onclick="Group.setMove('ride')"><div class="gp-rd"></div><div>다른 사람 차 타고 싶어요<small>총무가 차를 정해 줘요</small></div></div>
+            <div class="gp-opt ${t === 'ride' ? 'on' : ''}" onclick="Group.setMove('ride')"><div class="gp-rd"></div><div>다른 사람 차 타고 싶어요<small>모임을 만든 사람이 차를 정해 줘요</small></div></div>
             ${t === 'ride' ? `<input id="gp-ridenote" class="gp-input" maxlength="40" placeholder="어디서 타면 좋을지 (예: 수원역)" value="${U.esc(me.ride_note || '')}">` : ''}
             <div class="gp-two">
               <button class="gp-btn navy" onclick="Group.respond('yes')">${me.status === 'yes' ? '✅ 참석 (수정 저장)' : '✅ 참석'}</button>
@@ -1042,7 +1079,7 @@ const Group = {
     const dd = Math.round((rd - t0) / 864e5);
     const nTeams = [...new Set(e.members.map(m => m.team_no).filter(Boolean))].length;
     const back = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>';
-    const chip = (m) => `<button class="v2-gp-chip ${m.status === 'yes' ? 'yes' : m.status === 'no' ? 'no' : 'wait'}${me && me.id === m.id ? ' me' : ''}" ${owner ? `onclick="Group.openAssign(${m.id})"` : ''}>${U.esc(m.name)}${m.is_owner ? ' · 총무' : ''}</button>`;
+    const chip = (m) => `<button class="v2-gp-chip ${m.status === 'yes' ? 'yes' : m.status === 'no' ? 'no' : 'wait'}${me && me.id === m.id ? ' me' : ''}" ${owner ? `onclick="Group.openAssign(${m.id})"` : ''}>${U.esc(m.name)}${m.is_owner ? ' · 만든 사람' : ''}</button>`;
     const teamRows = teamKeys.filter(k => k > 0).map(k => {
       const t = this._teamMeta(k);
       const names = teams[k].map(m => U.esc(m.name) + (m.status === 'no' ? '(불참)' : '')).join(' · ');
@@ -1063,7 +1100,7 @@ const Group = {
       </div>
       <div class="v2-scroll"><div class="v2-body">
         <div class="v2-gp-hero">
-          <div class="tag">${owner ? '내가 총무' : '참석 일정'} · ${dd > 0 ? 'D-' + dd : dd === 0 ? 'D-Day' : '지난 일정'}</div>
+          <div class="tag">${owner ? '내가 만든 모임' : '참석 일정'} · ${dd > 0 ? 'D-' + dd : dd === 0 ? 'D-Day' : '지난 일정'}</div>
           <h3>${U.esc(e.title)}</h3>
           <div class="sub">${this._date(e.round_date)} · ${U.esc(e.course.name)} · ${U.esc(e.tee_off)}${nTeams ? ` · ${nTeams}팀` : ''}</div>
           <div class="stats">
@@ -1102,6 +1139,7 @@ const Group = {
         </div>
         ${owner ? `<button class="v2-btn-line" onclick="Group.addToMine()">내 일정에도 등록 (출발 시간·알람 계산)</button>
           <button class="v2-btn-line" onclick="Group.openChat()">단체 톡방${e.chat_count ? ` (${e.chat_count})` : ''}</button>` : ''}
+        <button class="v2-link" style="display:block; margin:18px auto 8px; color:#dc2626; text-decoration:underline; font-size:1rem;" onclick="Group.removeMine()">이 단체 일정 삭제하기</button>
       </div></div>`;
   },
 
@@ -1134,7 +1172,7 @@ const Group = {
         if (was.meal !== now.meal) L.push(now.meal ? `아침 식당 <b>${U.esc(now.meal)}</b>` : '아침 식사 취소');
         if (me && was.team !== null && was.team !== now.team) L.push(now.team ? `내 조 <b>${now.team}조</b>` : '내 조 미정으로 바뀜');
         if (me && was.car !== null && was.car !== now.car && now.car) L.push(`내 차 <b>${U.esc(now.car)}${now.car === '직접 운전' ? '' : ' 차'}</b>`);
-        if (L.length) html += `<div class="gp-notice"><b>📢 총무가 바꿨어요</b><div>${L.join('<br>')}</div><button onclick="Group.seenChanges()">확인했어요</button></div>`;
+        if (L.length) html += `<div class="gp-notice"><b>📢 모임 내용이 바뀌었어요</b><div>${L.join('<br>')}</div><button onclick="Group.seenChanges()">확인했어요</button></div>`;
         else if (JSON.stringify(was) !== JSON.stringify(now)) { all[this.code] = now; this._save('bp_ge_seen', all); }
       }
     }
@@ -1175,7 +1213,7 @@ const Group = {
 
   pickMe(id) {
     const m = this._member(id); if (!m) return;
-    if (m.claimed && !confirm(`'${m.name}'은(는) 이미 다른 기기에서 고른 이름이에요. 본인이 맞나요?\n(본인이 아니면 저장되지 않아요. 총무에게 풀어 달라고 하세요)`)) return;
+    if (m.claimed && !confirm(`'${m.name}'은(는) 이미 다른 기기에서 고른 이름이에요. 본인이 맞나요?\n(본인이 아니면 저장되지 않아요. 모임을 만든 사람에게 풀어 달라고 하세요)`)) return;
     this.pickId = id; this.setMyPick(this.code, id); this.render();
   },
   unpick() { this.pickId = null; this.setMyPick(this.code, null); this.render(); },
@@ -1206,10 +1244,10 @@ const Group = {
         p_ride_note: me.transport === 'ride' ? ((note && note.value) || me.ride_note || null) : null
       }, true);
       if (!r || !r.ok) {
-        if (r && r.error === 'taken') { U.toast('다른 기기에서 이미 고른 이름이에요. 총무에게 풀어 달라고 하세요.'); this.unpick(); return; }
+        if (r && r.error === 'taken') { U.toast('다른 기기에서 이미 고른 이름이에요. 모임을 만든 사람에게 풀어 달라고 하세요.'); this.unpick(); return; }
         throw new Error(r && r.error);
       }
-      U.toast(status === 'yes' ? '참석으로 알렸어요! 총무 화면에 바로 보여요.' : '불참으로 알렸어요.');
+      U.toast(status === 'yes' ? '참석으로 알렸어요! 모임을 만든 사람 화면에 바로 보여요.' : '불참으로 알렸어요.');
       await this.load();
     } catch (e) { U.toast('보내지 못했어요. 잠시 후 다시 시도해 주세요.'); }
   },
@@ -1221,7 +1259,7 @@ const Group = {
     HomeAdd._getApp = { keep, webUrl: `${this.BASE_URL}/?${keep}`, sched: null };
     return true;
   },
-  gwStore() { if (this._gwPrep()) HomeAdd.goStore(); },
+  gwStore() { if (this._gwPrep()) { HomeAdd._copy(HomeAdd._getApp.webUrl); HomeAdd.goStore(); } },
   gwOpen() { if (this._gwPrep()) HomeAdd.openInApp(); },
   _renderWebLanding(el, e) {
     el.innerHTML = `
@@ -1232,8 +1270,14 @@ const Group = {
         <div class="card">✔ 로그인 없이 바로<br>✔ 집·회사에서 몇 시에 나가야 하는지 계산<br>✔ 조편성·카풀 확인</div>
         <button class="store" onclick="Group.gwStore()">앱 설치하고 열기</button>
         <button class="open" onclick="Group.gwOpen()">이미 앱이 있어요 · 앱에서 열기</button>
-        <div class="m" style="font-size:12.5px;color:#94a3b8;margin-top:12px;">설치한 뒤 단톡방의 링크를 한 번 더 누르면 앱에서 열려요.</div>
+        <div class="m" style="font-size:12.5px;color:#94a3b8;margin-top:12px;">설치한 뒤 앱을 처음 열면 이 일정이 바로 들어가요.</div>
       </div>`;
+    // 카드의 [앱에서 일정 받기]는 바로 앱으로, [앱 설치하고 받기]는 안드로이드면 바로 스토어로 (아이폰은 버튼을 눌러야 링크가 복사돼서 안내 화면에서 누르게)
+    if (!this._autoGo) {
+      const q = location.search;
+      if (/[?&]open=app\b/.test(q)) { this._autoGo = 1; setTimeout(() => this.gwOpen(), 300); }
+      else if (/[?&]get=app\b/.test(q) && typeof HomeAdd !== 'undefined' && HomeAdd.isAndroid()) { this._autoGo = 1; setTimeout(() => this.gwStore(), 300); }
+    }
   },
 
   /* ── 참석자(앱): 출발지·준비 시간·어디로 → 내 일정에 바로 넣기 ── */
@@ -1262,7 +1306,7 @@ const Group = {
         ${meal ? `<div class="lab">어디로 먼저 가요?</div>
         ${seg('route', [['course', '⛳ 골프장'], ['meal', '🍲 아침 식당']])}` : ''}
         <button class="gp-btn navy" onclick="Group.quickAdd()">내 일정에 넣고 타임라인 보기</button>
-        ${this.signedIn() ? '' : `<div class="gq-login">🔔 <b>카카오로 로그인하면 알람까지</b> 받아요. 기상·출발 알람이 울리고, 총무가 시간을 바꾸면 알려 드려요.<button onclick="App.navigate('login')">카카오로 로그인</button></div>`}
+        ${this.signedIn() ? '' : `<div class="gq-login">🔔 <b>카카오로 로그인하면 알람까지</b> 받아요. 기상·출발 알람이 울리고, 모임 시간이 바뀌면 알려 드려요.<button onclick="App.navigate('login')">카카오로 로그인</button></div>`}
       </div>`;
   },
   async quickAdd() {
@@ -1342,7 +1386,7 @@ const Group = {
           <div class="gp-meta">${this._statusChip(m)} ${m.ride_note ? `· 메모: ${U.esc(m.ride_note)}` : ''}</div>
           <div class="gp-lab">조</div>
           <div class="gp-chips">${teams.map(t => `<button class="${a.team === t ? 'on' : ''}" onclick="Group.setAssign('team', ${t === null ? 'null' : t})">${t ? t + '조' + (this._teamMeta(t) && this._teamMeta(t).tee ? ' ' + this._teamMeta(t).tee : '') : '미정'}</button>`).join('')}</div>
-          <div class="gp-lab">전화번호 <span class="gp-note" style="font-weight:600">총무에게만 보여요 · 개인 문자 보낼 때 써요</span></div>
+          <div class="gp-lab">전화번호 <span class="gp-note" style="font-weight:600">모임을 만든 나에게만 보여요 · 개인 문자 보낼 때 써요</span></div>
           <input id="gp-as-phone" class="gp-input" type="tel" inputmode="tel" maxlength="13" placeholder="010-0000-0000" value="${U.esc(a.phone != null ? a.phone : (m.phone || ''))}" oninput="Group._assign.phone=this.value">
           <div class="gp-lab">이동</div>
           <div class="gp-chips">
@@ -1402,31 +1446,34 @@ const Group = {
     }
     return `⛳ ${e.title}\n${this._date(e.round_date)} ${e.course.name} · 티오프 ${e.tee_off}\n${meet} 클럽하우스 집결${e.meal_before ? `\n아침 ${e.meal_before.name}` : ''}\n\n아래 링크에서 내 이름을 골라 참석을 눌러 주세요 👇\n${this.shareUrl()}`;
   },
-  async share(kind) {
-    const e = this.ev; if (!e) return;
+  /** 12/19: 카드 공유 (앱·웹 같음) — [앱 설치하고 받기] [앱에서 일정 받기] 두 버튼, 긴 링크 글 대신 */
+  _feed(title, description) {
     const url = this.shareUrl();
-    const meet = e.meet_time || this._minus(e.tee_off, 30);
-    if (kind === 'remind') return this.shareRemind();
+    const L = (u) => ({ mobileWebUrl: u, webUrl: u });
+    return {
+      objectType: 'feed',
+      content: { title, description: String(description).slice(0, 200), imageUrl: 'https://buddyplanner.kr/img/share.jpg', imageWidth: 1200, imageHeight: 630, link: L(url + '&get=app') },
+      buttons: [{ title: '앱 설치하고 받기', link: L(url + '&get=app') }, { title: '앱에서 일정 받기', link: L(url + '&open=app') }]
+    };
+  },
+  async _sendFeed(feed, fallbackText, title) {
     try {
-      if (!U.isNativeApp() && typeof Kakao !== 'undefined' && typeof Login !== 'undefined' && Login.KAKAO_JS_KEY && Login.KAKAO_JS_KEY !== 'YOUR_KAKAO_JS_KEY') {
+      if (U.isNativeApp()) { if (await U.kakaoNativeShare(feed)) return; }
+      else if (typeof Kakao !== 'undefined' && typeof Login !== 'undefined' && Login.KAKAO_JS_KEY && Login.KAKAO_JS_KEY !== 'YOUR_KAKAO_JS_KEY') {
         if (!Kakao.isInitialized()) Kakao.init(Login.KAKAO_JS_KEY);
-        const link = { mobileWebUrl: url, webUrl: url };
-        if (!U.kakaoSend({
-          objectType: 'feed',
-          content: {
-            title: `⛳ ${e.title} · ${this._date(e.round_date)} ${e.tee_off}`,
-            description: this._hasTeamTimes()
-              ? `${e.course.name} · ${[...new Set(e.members.map(m => m.team_no).filter(Boolean))].length}개 조\n${this.lineupText().split('\n').slice(0, 3).join('\n')}\n내 이름을 누르면 내 조·일어날 시간이 나와요`.slice(0, 200)
-              : `${e.course.name}\n${meet} 클럽하우스 집결${e.meal_before ? ` · 아침 ${e.meal_before.name}` : ''}\n내 이름을 골라 참석을 눌러 주세요`,
-            imageUrl: 'https://buddyplanner.kr/img/share.jpg',
-            link
-          },
-          buttons: [{ title: '참석 확인하기', link }]
-        })) throw new Error('no kakao share');
-        return;
+        if (U.kakaoSend(feed)) return;
       }
     } catch (err) { console.warn('kakao share', err); }
-    await U.shareOut({ title: e.title, text: this.shareText(), url });
+    await U.shareOut({ title, text: fallbackText, url: this.shareUrl() });
+  },
+  async share(kind) {
+    const e = this.ev; if (!e) return;
+    if (kind === 'remind') return this.shareRemind();
+    const meet = e.meet_time || this._minus(e.tee_off, 30);
+    const desc = this._hasTeamTimes()
+      ? `${e.course.name} · ${[...new Set(e.members.map(m => m.team_no).filter(Boolean))].length}개 조${e.meal_before ? ` · 아침 ${e.meal_time ? e.meal_time + ' ' : ''}${e.meal_before.name}` : ''}\n일정을 받고 내 이름을 누르면 내 조·티업·일어날 시간이 나와요`
+      : `${e.course.name} · ${meet} 클럽하우스 집결${e.meal_before ? ` · 아침 ${e.meal_before.name}` : ''}\n일정을 받고 내 이름을 골라 참석을 눌러 주세요`;
+    await this._sendFeed(this._feed(`⛳ ${e.title} · ${this._date(e.round_date)} ${e.tee_off}`, desc), this.shareText(), e.title);
   },
 
   /** 아직 답하지 않은 사람에게 다시 알리기 (카톡 공유 · 안 되면 복사) */
@@ -1437,24 +1484,7 @@ const Group = {
     if (!names.length) { U.toast('모두 답했어요 👍'); return; }
     const who = names.length > 6 ? `${names.slice(0, 6).join(', ')} 외 ${names.length - 6}명` : names.join(', ');
     const text = `🙋 ${e.title} 참석 확인 부탁드려요\n${this._date(e.round_date)} ${e.course.name} · 티오프 ${e.tee_off}\n\n아직 답하지 않으신 분: ${who}\n아래 링크에서 내 이름을 골라 참석/불참을 눌러 주세요 👇\n${url}`;
-    try {
-      if (!U.isNativeApp() && typeof Kakao !== 'undefined' && typeof Login !== 'undefined' && Login.KAKAO_JS_KEY && Login.KAKAO_JS_KEY !== 'YOUR_KAKAO_JS_KEY') {
-        if (!Kakao.isInitialized()) Kakao.init(Login.KAKAO_JS_KEY);
-        const link = { mobileWebUrl: url, webUrl: url };
-        if (!U.kakaoSend({
-          objectType: 'feed',
-          content: {
-            title: `🙋 참석 확인 부탁드려요 · ${e.title}`,
-            description: `${this._date(e.round_date)} ${e.tee_off} ${e.course.name}\n아직 답하지 않으신 분: ${who}`,
-            imageUrl: 'https://buddyplanner.kr/img/share.jpg',
-            link
-          },
-          buttons: [{ title: '참석 확인하기', link }]
-        })) throw new Error('no kakao share');
-        return;
-      }
-    } catch (err) { console.warn('kakao share', err); }
-    await U.shareOut({ title: e.title, text, url });
+    await this._sendFeed(this._feed(`🙋 참석 확인 부탁드려요 · ${e.title}`, `${this._date(e.round_date)} ${e.tee_off} ${e.course.name}\n아직 답하지 않으신 분: ${who}`), text, e.title);
   },
 
   /* ── 단체 톡방 ── */
@@ -1495,7 +1525,7 @@ const Group = {
     el.innerHTML = `
       <div class="gp-wrap gp-chatwrap">
         <div class="gp-top"><button class="gp-back" onclick="Group.closeChat()">‹ ${U.esc(e ? e.title : '단체 일정')}</button>
-          <div class="gp-top-t">👥 단체 톡방</div><div class="gp-top-m">차 같이 탈 사람·조 편성을 얘기해요 · 총무가 보고 정해요</div></div>
+          <div class="gp-top-t">👥 단체 톡방</div><div class="gp-top-m">차 같이 탈 사람·조 편성을 얘기해요 · 만든 사람이 보고 정해요</div></div>
         ${body || `<div class="gp-chat" id="gp-chat"></div>
         <div class="gp-chat-in"><input id="gp-msg" maxlength="500" placeholder="메시지 보내기" onkeydown="if(event.key==='Enter'&&!event.isComposing)Group.send()"><button onclick="Group.send()">보내기</button></div>`}
       </div>`;
@@ -1511,7 +1541,7 @@ const Group = {
       const sep = day !== last ? `<div class="gp-day">${day}</div>` : ''; last = day;
       const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
       return `${sep}<div class="gp-msg ${x.mine ? 'mine' : ''}">
-        ${x.mine ? '' : `<div class="gp-msg-n">${U.esc(x.author)}${x.owner ? ' <span class="gp-badge">총무</span>' : ''}</div>`}
+        ${x.mine ? '' : `<div class="gp-msg-n">${U.esc(x.author)}${x.owner ? ' <span class="gp-badge">만든 사람</span>' : ''}</div>`}
         <div class="gp-msg-row"><div class="gp-msg-b">${U.esc(x.body)}</div><span class="gp-msg-t">${time}</span></div></div>`;
     }).join('');
     if (scroll) box.scrollTop = box.scrollHeight;
