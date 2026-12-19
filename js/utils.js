@@ -1,3 +1,31 @@
+/* 12/20: 아이폰 앱에서 웹 위치 기능을 쓰면 "localhost가 위치를 사용하려고 합니다" 창이 또 뜸
+   → 앱 위치 기능(@capacitor/geolocation)으로 바꿔 끼워서 앱 권한 한 번만 묻게 */
+(function () {
+  try {
+    const C = window.Capacitor;
+    if (!C || !C.isNativePlatform || !C.isNativePlatform() || C.getPlatform() !== 'ios' || !navigator.geolocation) return;
+    const G = (C.Plugins && C.Plugins.Geolocation) || (C.registerPlugin ? C.registerPlugin('Geolocation') : null);
+    if (!G || !G.getCurrentPosition) return;
+    const conv = p => ({ coords: p.coords, timestamp: p.timestamp || Date.now() });
+    const errOf = e => ({ code: /denied|permission/i.test(String(e && e.message)) ? 1 : 2, message: String(e && e.message || e), PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 });
+    const watches = {}; let n = 0;
+    const geo = {
+      getCurrentPosition(ok, fail, opt) {
+        G.getCurrentPosition({ enableHighAccuracy: !!(opt && opt.enableHighAccuracy), timeout: (opt && opt.timeout) || 10000, maximumAge: (opt && opt.maximumAge) || 0 })
+          .then(p => ok && ok(conv(p))).catch(e => fail && fail(errOf(e)));
+      },
+      watchPosition(ok, fail, opt) {
+        const id = ++n;
+        Promise.resolve(G.watchPosition({ enableHighAccuracy: !!(opt && opt.enableHighAccuracy), timeout: (opt && opt.timeout) || 10000, maximumAge: (opt && opt.maximumAge) || 0 },
+          (p, e) => { if (e) { fail && fail(errOf(e)); } else if (p) { ok && ok(conv(p)); } })).then(cid => { watches[id] = cid; });
+        return id;
+      },
+      clearWatch(id) { const cid = watches[id]; if (cid != null) { try { G.clearWatch({ id: cid }); } catch (e) { } delete watches[id]; } }
+    };
+    Object.defineProperty(navigator, 'geolocation', { value: geo, configurable: true });
+  } catch (e) { console.warn('[geo shim]', e); }
+})();
+
 /* =========================================
    BuddyPlanner v2 — Utilities
    ========================================= */
