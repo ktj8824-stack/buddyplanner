@@ -37,6 +37,7 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     implementation "com.kakao.sdk:v2-share:2.20.6"   // 앱에서 카카오톡 공유 (로그인 플러그인의 v2-user와 같은 버전)
+    implementation "com.android.installreferrer:installreferrer:2.2"   // 설치하고 받기: 스토어 주소에 실은 일정 읽기
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

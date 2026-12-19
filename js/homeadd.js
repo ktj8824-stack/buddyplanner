@@ -47,7 +47,8 @@ const HomeAdd = {
       <button class="ha-btn soft" onclick="HomeAdd.closeSheet(); App.handleIncomingUrl(HomeAdd._getApp.webUrl)">${this._svg.globe} 로그인 없이 받기</button>
     `);
     // 카톡 버튼을 누른 그대로 스토어로 바로 (안드로이드: 앱 있으면 앱, 없으면 플레이스토어 / 아이폰: 앱스토어 주소가 생기면)
-    if (!pick && (this.isAndroid() || (ios && iosReady))) setTimeout(() => this.goStore(), 250);
+    // 12/19: 아이폰은 링크 복사가 버튼을 직접 눌러야만 돼서 자동으로 넘기지 않음 (안드로이드는 스토어 주소에 일정을 실어 보냄)
+    if (!pick && this.isAndroid()) setTimeout(() => this.goStore(), 250);
   },
 
   _storeUrl() {
@@ -60,7 +61,7 @@ const HomeAdd = {
     const g = this._getApp; if (!g) return;
     if (this.isIOS() && !this.IOS_STORE) { U.toast('아이폰 앱은 앱스토어 출시를 준비하고 있어요', 3000); return; }
     // 아이폰: 앱스토어는 정보를 못 실어 보내서 링크를 복사해 둠 → 앱 첫 화면의 '붙여넣기'로 불러옴
-    try { await navigator.clipboard.writeText(g.webUrl); } catch (e) { /* 안 되면 카톡 버튼을 다시 누르면 됨 */ }
+    this._copy(g.webUrl);
     if (this.isAndroid()) {
       // 앱이 있으면 바로 앱으로, 없으면 플레이스토어로
       const fb = encodeURIComponent(this._storeUrl());
@@ -68,6 +69,74 @@ const HomeAdd = {
       return;
     }
     location.href = this._storeUrl();
+  },
+
+  /** 버튼을 누른 그 순간에 바로 복사 (카톡 안 브라우저에서도 되게 옛 방식 먼저) */
+  _copy(text) {
+    let ok = false;
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px;';
+      document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+      ok = document.execCommand('copy'); ta.remove();
+    } catch (e) { }
+    try { if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {}); } catch (e) { }
+    return ok;
+  },
+
+  /* ── 앱: 설치 후 처음 열 때 공유받은 일정 이어받기 (12/19) ──
+     안드로이드: 플레이스토어 주소에 실어 보낸 일정(referrer)을 읽음
+     아이폰: 웹에서 복사해 둔 링크를 '붙여넣기'로 불러옴 */
+  _shareUrlOf(text) {
+    const m = /(https?:\/\/[^\s]*buddyplanner\.kr[^\s]*|(?:com\.myB|buddyplanner):\/\/share\?[^\s]+)/i.exec(String(text || ''));
+    if (!m) return null;
+    const u = m[1];
+    return /[?&](b|s|g)=/.test(u) && App.sanitizeShared(App.parseSharedPayload(u)) || /[?&]g=[0-9a-fA-F]{16}/.test(u) ? u : null;
+  },
+  nativeFirstOpen(hasShared) {
+    if (!U.isNativeApp()) return;
+    let seen = false; try { seen = localStorage.getItem('bp_first_share_chk') === '1'; localStorage.setItem('bp_first_share_chk', '1'); } catch (e) { }
+    if (seen || hasShared) return;
+    // 업데이트로 처음 열린 기존 사용자는 건너뜀
+    try { if (localStorage.getItem('bp_logged_in') === 'true' || (State.schedules || []).length) return; } catch (e) { }
+    const P = window.Capacitor && Capacitor.Plugins;
+    if (this.isAndroid()) {
+      const R = P && P.InstallReferrer;
+      if (!R || !R.get) return;
+      R.get().then(r => {
+        const ref = r && r.referrer ? String(r.referrer) : '';
+        if (!/(^|&)(b|s|g)=/.test(ref)) return;
+        const url = 'https://buddyplanner.kr/?' + ref.replace(/^\?/, '');
+        setTimeout(() => App.handleIncomingUrl(url), 600);
+      }).catch(() => {});
+      return;
+    }
+    if (this.isIOS()) setTimeout(() => this.pasteSheet(), 1500);
+  },
+  pasteSheet() {
+    if (App._lastNatUrl || document.getElementById('shared-schedule-confirm-modal')) return;   // 이미 링크로 일정이 열렸으면 안 띄움
+    this._sheet('ha-paste', `
+      <div class="ha-top"><img src="icon-192.png" alt=""><div><b>카톡으로 받은 일정이 있나요?</b><small>설치 전에 누른 일정을 불러올 수 있어요</small></div></div>
+      <button class="ha-btn navy" onclick="HomeAdd.pasteFromClipboard()">${this._svg.down} 받은 일정 불러오기</button>
+      <p class="ha-hint">'붙여넣기' 확인 창이 뜨면 <b>붙여넣기</b>를 눌러 주세요</p>
+      <input id="ha-paste-in" class="ha-paste-in" placeholder="안 되면 여기를 길게 눌러 붙여넣기" oninput="HomeAdd.pasteText(this.value)" onpaste="setTimeout(()=>HomeAdd.pasteText(this.value),0)">
+      <button class="ha-btn soft" onclick="HomeAdd.closeSheet()">아니요, 그냥 시작할게요</button>
+    `);
+  },
+  async pasteFromClipboard() {
+    let t = '';
+    try { t = await navigator.clipboard.readText(); } catch (e) { t = ''; }
+    if (!this.pasteText(t, true)) {
+      U.toast('복사된 일정이 없어요. 카톡에서 일정을 다시 열고 "앱 설치하고 받기"를 눌러 주세요', 4000);
+      const i = document.getElementById('ha-paste-in'); if (i) i.focus();
+    }
+  },
+  pasteText(t, quiet) {
+    const u = this._shareUrlOf(t);
+    if (!u) { if (!quiet && t && t.length > 8) U.toast('버디플래너 일정 링크가 아니에요'); return false; }
+    this.closeSheet();
+    App.handleIncomingUrl(u);
+    return true;
   },
 
   openInApp() {

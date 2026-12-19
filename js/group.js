@@ -395,7 +395,7 @@ const Group = {
           <label>참석자 더 넣기 <span class="gp-hint">줄바꿈이나 쉼표로 구분</span></label>
           <textarea id="gp-names" rows="3" placeholder="예) 김프로, 이버디"></textarea>
           ` : `
-          <label>내 이름 (총무)</label>
+          <label>내 이름 <span class="gp-hint">만든 사람이 일정을 관리해요</span></label>
           <input id="gp-me" maxlength="20" placeholder="참석자들이 알아볼 이름" value="${U.esc(f.me)}">
           <label>참석자 이름 <span class="gp-hint">줄바꿈이나 쉼표로 구분 · 나중에 더 넣을 수 있어요</span></label>
           <textarea id="gp-names" rows="4" placeholder="예) 김프로, 이버디, 박이글">${U.esc(f.names)}</textarea>`}
@@ -446,7 +446,7 @@ const Group = {
           <button class="gp-pick ${f.course ? 'on' : ''}" onclick="Group.pickCourse()">${f.course ? '⛳ ' + U.esc(f.course.name) : f.courseHint ? `골프장 찾기 · 글에서 ${U.esc(f.courseHint)}` : '골프장 검색하기'}</button>
           <label>날짜</label>
           ${this._dateBtn(f.date)}
-          <label>내 이름 (총무) <span class="gp-hint">조에 같은 이름이 있으면 그 자리가 내 자리</span></label>
+          <label>내 이름 <span class="gp-hint">조편성에 있는 내 이름과 똑같이 적어 주세요 (만든 사람이 일정을 관리해요)</span></label>
           <input id="gp-me" maxlength="20" placeholder="참석자들이 알아볼 이름" value="${U.esc(f.me)}">
 
           <label>조편성 <span class="gp-hint">비운 티업은 앞 조 +${this.TEAM_GAP}분 · 전화번호를 넣으면 개인 문자로도 보낼 수 있어요</span></label>
@@ -570,7 +570,7 @@ const Group = {
   },
 
   importPhoto() {
-    if (!this.signedIn()) { U.toast('사진으로 넣기는 로그인한 총무만 쓸 수 있어요.'); return; }
+    if (!this.signedIn()) { U.toast('사진으로 넣기는 로그인하면 쓸 수 있어요.'); return; }
     this._readTeamForm();
     const f = U.$('#gi-file'); if (f) { f.value = ''; f.click(); }
   },
@@ -728,7 +728,7 @@ const Group = {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) return focus('gp-date', '날짜를 골라 주세요.');
     { const t = new Date(); const ymd = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
       if (f.date < ymd) return focus('gp-date', '이미 지난 날짜예요. 날짜를 다시 골라 주세요.'); }
-    if (!f.me.trim()) return focus('gp-me', '내 이름(총무)을 적어 주세요.');
+    if (!f.me.trim()) return focus('gp-me', '내 이름을 적어 주세요.');
     const teams = f.teams.map((t, i) => ({
       tee: this._teeOf(i), course: (t.course || '').trim(),
       members: t.members.map(m => ({ name: m.name.trim(), phone: m.phone.replace(/[^0-9]/g, '') })).filter(m => m.name)
@@ -802,7 +802,7 @@ const Group = {
     { const t = new Date(); const p = n => String(n).padStart(2, '0'); const ymd = `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`;
       if (this.view === 'create' && f.date < ymd) return U.toast('이미 지난 날짜예요. 날짜를 다시 골라 주세요.'); }   // 지난 모임도 메모·조편성은 고칠 수 있게
     if (!/^\d{2}:\d{2}$/.test(f.tee)) return U.toast('티오프 시간을 골라 주세요.');
-    if (this.view === 'create' && !f.me.trim()) return U.toast('내 이름(총무)을 적어 주세요.');
+    if (this.view === 'create' && !f.me.trim()) return U.toast('내 이름을 적어 주세요.');
     const meet = /^\d{2}:\d{2}$/.test(f.meet) ? f.meet : this._minus(f.tee, 30);
     const btn = U.$('#gp-save'); if (btn) btn.disabled = true;
     try {

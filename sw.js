@@ -1,4 +1,4 @@
-const CACHE_NAME = 'buddyplanner-v308-cache';
+const CACHE_NAME = 'buddyplanner-v309-cache';
 const ASSETS = [
   './',
   './index.html',

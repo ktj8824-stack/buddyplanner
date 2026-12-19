@@ -1013,3 +1013,4 @@ body.has-admob.ad-visible .v2-cm-fab { bottom: calc(var(--admob-h, 123px) + var(
 .gp-row2 .gp-dt b { font-size: 15px; }
 .gp-row2 .gp-dt svg { width: 20px; height: 20px; flex: none; }
 .gp-dtw .wheel-col.w-d { flex: 1; }
+.ha-paste-in { width: 100%; box-sizing: border-box; border: 1.5px dashed #cbd5e1; border-radius: 14px; padding: 13px 14px; font-size: 16px; margin: 4px 0 2px; background: #f8fafc; }
