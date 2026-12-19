@@ -163,6 +163,51 @@ const Group = {
     lines.push('', '내 일정·일어날 시간 보기 👇', this.personalUrl(m));
     return lines.join('\n');
   },
+  /** 12/19: 날짜 칸 — 아이폰 기본 달력 대신 일정 등록과 같은 휠 (오늘·내일 + 요일) */
+  _dtRel(ymd) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd || '')) return '';
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    const n = Math.round((new Date(ymd + 'T00:00:00') - t) / 864e5);
+    return n === 0 ? '오늘' : n === 1 ? '내일' : n === 2 ? '모레' : n > 0 ? `${n}일 뒤` : `${-n}일 전`;
+  },
+  _dtTxt(ymd) { return /^\d{4}-\d{2}-\d{2}$/.test(ymd || '') ? U.fmtDateShort(new Date(ymd + 'T00:00:00')) : '날짜를 골라 주세요'; },
+  _dateBtn(ymd) {
+    const ok = /^\d{4}-\d{2}-\d{2}$/.test(ymd || '');
+    return `<button type="button" class="r-dt gp-dt" onclick="Group.openDatePicker()">
+      <span class="r-dt-txt"><small id="gp-dt-rel">${this._dtRel(ymd)}</small><b id="gp-dt" class="${ok ? '' : 'is-empty'}">${this._dtTxt(ymd)}</b></span>
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+    </button><input id="gp-date" type="hidden" value="${ok ? ymd : ''}">`;
+  },
+  openDatePicker() {
+    const p2 = n => String(n).padStart(2, '0'), ymdOf = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const curV = (U.$('#gp-date') || {}).value || '';
+    const cur = /^\d{4}-\d{2}-\d{2}$/.test(curV) ? new Date(curV + 'T00:00:00') : new Date(today.getTime() + 864e5);
+    let start = new Date(today); if (cur < start) start = new Date(cur);   // 지난 모임 수정 땐 그 날짜부터
+    const days = []; for (let d = new Date(start); days.length < 420; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) days.push(d);
+    let idx = days.findIndex(d => ymdOf(d) === ymdOf(cur)); if (idx < 0) idx = 0;
+    const REL = { 0: '오늘', 1: '내일', 2: '모레' };
+    const html = days.map(d => { const n = Math.round((d - today) / 864e5), w = d.getDay(); return `<div class="wheel-item" data-val="${ymdOf(d)}">${REL[n] ? `<em>${REL[n]}</em>` : ''}${d.getMonth() + 1}월 ${d.getDate()}일 <span class="wd${w === 6 ? ' sat' : w === 0 ? ' sun' : ''}">(${U.DAYS[w]})</span></div>`; }).join('');
+    App.showModal('언제 모이나요?', `
+      <div class="wheel-picker r-dtw gp-dtw"><div class="wheel-sel-bar"></div><div class="wheel-col w-d" id="w-gp-day">${html}</div></div>
+      <div class="r-dtw-btns"><button type="button" class="c" onclick="App.closeModal()">취소</button><button type="button" class="s" onclick="Group.confirmDate()">선택</button></div>`);
+    setTimeout(() => {
+      const col = U.$('#w-gp-day'); if (!col) return;
+      col.scrollTop = idx * 44;
+      col.addEventListener('scroll', () => { clearTimeout(col.snapTimer); col.snapTimer = setTimeout(() => Register.updateWheelActive(col), 60); });
+      Register.updateWheelActive(col);
+    }, 100);
+  },
+  confirmDate() {
+    const col = U.$('#w-gp-day'); if (!col) return;
+    const it = col.querySelectorAll('.wheel-item')[Math.round(col.scrollTop / 44)]; if (!it) return;
+    const ymd = it.dataset.val;
+    const inp = U.$('#gp-date'); if (inp) inp.value = ymd;
+    if (this.form) this.form.date = ymd;
+    const b = U.$('#gp-dt'); if (b) { b.textContent = this._dtTxt(ymd); b.classList.remove('is-empty'); }
+    const r = U.$('#gp-dt-rel'); if (r) r.textContent = this._dtRel(ymd);
+    App.closeModal(); U.haptic && U.haptic();
+  },
   /** 날짜 칸 옆 요일 '(토)' */
   _dateWd(el) { const w = document.getElementById('gp-date-wd'); if (w) w.innerHTML = U.wdTag(el && el.value); },
   _smsHref(phones, body) {
@@ -328,14 +373,14 @@ const Group = {
           ${edit ? `<div class="gp-fixed">⛳ ${U.esc(f.course && f.course.name)}</div>`
                  : `<button class="gp-pick ${f.course ? 'on' : ''}" onclick="Group.pickCourse()">${f.course ? '⛳ ' + U.esc(f.course.name) : f.courseHint ? `골프장 찾기 · 글에서 ${U.esc(f.courseHint)}` : '골프장 검색하기'}</button>`}
           ${edit && f.teams ? `
-          <label>날짜<span id="gp-date-wd">${U.wdTag(f.date)}</span></label><input id="gp-date" type="date" value="${U.esc(f.date)}" onchange="Group._dateWd(this)" oninput="Group._dateWd(this)">
+          <label>날짜</label>${this._dateBtn(f.date)}
           <label>조별 티업 · 코스 <span class="gp-hint">사람은 상세 화면에서 이름을 눌러 옮겨요</span></label>
           ${f.teams.map((t, i) => `<div class="gt-head edit"><b>${t.no}조</b>
             <input class="gt-tee" id="gp-et-${i}-tee" type="time" value="${U.esc(t.tee)}" aria-label="${t.no}조 티업">
             <input class="gt-course" id="gp-et-${i}-course" maxlength="20" placeholder="코스" value="${U.esc(t.course)}" aria-label="${t.no}조 코스"></div>`).join('')}
           <button class="gt-add" onclick="Group.addEditTeam()">＋ ${f.teams.length + 1}조 추가</button>` : `
           <div class="gp-row2">
-            <div><label>날짜<span id="gp-date-wd">${U.wdTag(f.date)}</span></label><input id="gp-date" type="date" value="${U.esc(f.date)}" onchange="Group._dateWd(this)" oninput="Group._dateWd(this)"></div>
+            <div><label>날짜</label>${this._dateBtn(f.date)}</div>
             <div><label>티오프 (첫 조)</label><input id="gp-tee" type="time" value="${U.esc(f.tee)}"></div>
           </div>
           <label>다 같이 모이는 시간 <span class="gp-hint">비우면 티오프 30분 전</span></label>
@@ -399,8 +444,8 @@ const Group = {
           <input id="gp-title" maxlength="40" placeholder="예) 토요 정기 모임" value="${U.esc(f.title)}">
           <label>골프장</label>
           <button class="gp-pick ${f.course ? 'on' : ''}" onclick="Group.pickCourse()">${f.course ? '⛳ ' + U.esc(f.course.name) : f.courseHint ? `골프장 찾기 · 글에서 ${U.esc(f.courseHint)}` : '골프장 검색하기'}</button>
-          <label>날짜<span id="gp-date-wd">${U.wdTag(f.date)}</span></label>
-          <input id="gp-date" type="date" value="${U.esc(f.date)}" onchange="Group._dateWd(this)" oninput="Group._dateWd(this)">
+          <label>날짜</label>
+          ${this._dateBtn(f.date)}
           <label>내 이름 (총무) <span class="gp-hint">조에 같은 이름이 있으면 그 자리가 내 자리</span></label>
           <input id="gp-me" maxlength="20" placeholder="참석자들이 알아볼 이름" value="${U.esc(f.me)}">
 
@@ -677,7 +722,7 @@ const Group = {
   async saveTeamForm() {
     this._readTeamForm();
     const f = this.form;
-    const focus = (id, msg) => { U.toast(msg); const x = U.$('#' + id); if (x) { x.focus(); x.scrollIntoView({ block: 'center' }); } };
+    const focus = (id, msg) => { U.toast(msg); if (id === 'gp-date') return this.openDatePicker(); const x = U.$('#' + id); if (x) { x.focus(); x.scrollIntoView({ block: 'center' }); } };
     if (!f.title.trim()) return focus('gp-title', '모임 이름을 적어 주세요.');
     if (!f.course) return U.toast('골프장을 골라 주세요.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) return focus('gp-date', '날짜를 골라 주세요.');

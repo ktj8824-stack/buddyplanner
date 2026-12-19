@@ -1005,3 +1005,11 @@ body.has-admob.ad-visible .v2-cm-fab { bottom: calc(var(--admob-h, 123px) + var(
 .home-rain-ico { font-size: 18px; flex: none; }
 .home-rain-t { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; line-height: 1.4; word-break: keep-all; }
 .home-rain-go { flex: none; font-size: 13px; font-weight: 700; color: #0284c7; }
+
+/* 12/19 단체 일정 날짜 칸: 일정 등록과 같은 버튼·휠 */
+.gp-dt { margin-bottom: 4px; border: 1.5px solid #e2e8f0; background: #fff; }
+.gp-dt b { font-size: 18px; }
+.gp-row2 .gp-dt { padding: 10px 12px; }
+.gp-row2 .gp-dt b { font-size: 15px; }
+.gp-row2 .gp-dt svg { width: 20px; height: 20px; flex: none; }
+.gp-dtw .wheel-col.w-d { flex: 1; }
