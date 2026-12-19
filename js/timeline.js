@@ -139,7 +139,8 @@ const Timeline = {
         sub: `${tl.afterMode === 'place' ? '약속 시간 · ' : ''}${cat ? String(cat).split('>').pop().trim() + ' · ' : ''}약 2시간`, nav: { to: post, from: course },
         extra: (rv.count > 0 ? ReviewStore.renderStars(rv.avgRating, rv.count) : '') + (roundOver ? `<button class="v2-step-act" style="padding-left:0" onclick="ReviewStore.openRatingModal(${U.jsq(post.name)}, ${U.jsq(s.course.name)})">식당 평가하기</button>` : '') });
     }
-    steps.push({ key: 'return', time: tl.returnStart, ico: startIco, title: `${U.josa(startPt, '으로/로')} 귀가`, depart: true, place,
+    // 12/19: 로비에서 모이거나 뒤풀이가 있으면 그다음에 어디로 갈지 모름 → '귀가'를 일정에 넣지 않고 아래 '집으로 가기' 버튼으로
+    if (!this._noReturn(s, tl)) steps.push({ key: 'return', time: tl.returnStart, ico: startIco, title: `${U.josa(startPt, '으로/로')} 귀가`, depart: true, place,
       sub: `약 ${tl.returnTravelDur}분 · ${tl.returnEnd} 도착 예상`, nav: { to: home, from: post || course } });
     return steps.filter(x => x.time);
   },
@@ -199,6 +200,7 @@ const Timeline = {
           <div class="v2-route-title">${diff <= 0 && diff > -1 ? '오늘의 동선' : '그날의 동선'}</div>
           <div class="v2-tl-list" style="display:flex; flex-direction:column; gap:10px;">${stepHtml}</div>
           <div class="v2-tl-foot">
+            ${this._noReturn(s, tl) ? `<button class="v2-btn-line v2-go-home" onclick="Timeline.goHome(${idx})">${U.ico('home', 18)} ${U.esc(U.josa(s.startPoint || '집', '으로/로'))} 가기</button>` : ''}
             <button class="v2-btn-line" onclick="App.showWeather(${idx})">골프장 날씨 보기</button>
             <div class="v2-tl-mini">
               <button onclick="Timeline.shareTimeline()">카카오톡 공유</button>
@@ -308,6 +310,29 @@ const Timeline = {
         </div>
         ${isToday ? `<button class="v2-now-done" onclick="Timeline.markDeparted(${target})">출발했어요</button>` : ''}
       </div>`;
+  },
+
+  /** 로비 모임 · 뒤풀이가 있으면 귀가를 일정에 넣지 않음 */
+  _noReturn(s, tl) {
+    if (!tl) return false;
+    return tl.afterMode === 'lobby' || tl.afterMode === 'place' || !!(tl.hasPostMeal && tl.postMealRestaurant);
+  },
+  /** '집으로 가기' 버튼: 지금 있는 곳에서 출발지(집·회사)까지 길안내 */
+  goHome(idx) {
+    const s = State.schedules[idx]; if (!s) return;
+    const startPt = s.startPoint || '집';
+    const to = { name: s.startAddress || startPt, lat: s.startLat || 0, lng: s.startLng || 0 };
+    if (!to.lat || !to.lng) { U.toast(`${startPt} 위치가 없어요. 일정 수정에서 출발지를 골라 주세요`); return; }
+    const go = (a) => this.openNav(a, to.name, to.lat, to.lng);
+    const pref = typeof AutoNav !== 'undefined' ? AutoNav.pref() : 'choice';
+    if (pref === 'tmap' || pref === 'kakao') return go(pref);
+    Timeline._navPick = go;
+    App.showModal(`${U.josa(startPt, '으로/로')} 가기`, `
+      <div style="font-size:15px; color:#475569; margin-bottom:14px;">지금 있는 곳 → ${U.esc(to.name)}</div>
+      <div class="v2-now-btns" style="margin-top:0;">
+        <button class="tmap" style="border:1px solid var(--v2-line);" onclick="App.closeModal(); Timeline._navPick('tmap')">TMAP</button>
+        <button class="kakao" onclick="App.closeModal(); Timeline._navPick('kakao')">카카오내비</button>
+      </div>`);
   },
 
   /** 단계의 길찾기: 앱을 정해 주면 그 앱, 아니면 기본 내비(없으면 고르기) */

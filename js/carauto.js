@@ -174,7 +174,10 @@
         await this._ask('requestCarPermission');
         const st = await this.status();
         if (st && !st.bt) { this.cfg.toast('설정 > 애플리케이션 > 권한에서 근처 기기를 허용해 주세요'); if (b && b.openCarSettings) b.openCarSettings('app'); }
-      } else if (b && b.openCarSettings) b.openCarSettings(what);
+      } else if (b && b.openCarSettings) {
+        if (what === 'battery') this.cfg.toast('앱 정보 화면에서 배터리 → 제한 없음을 골라 주세요');
+        b.openCarSettings(what);
+      }
       this.sheet(false);
     },
 
