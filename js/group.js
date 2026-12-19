@@ -303,6 +303,107 @@ const Group = {
         ]) : ''}
       </div>`;
   },
+  /** 12/20 참석자 카드 하나: 내 조·티업·아침 → 기상·출발·도착 → 출발지·준비·먼저 갈 곳·가는 방법 → [내 일정에 등록] */
+  _mergedCardHTML(me) {
+    const e = this.ev; const q = this._qa(); const linked = this._linkedSchedule();
+    const tee = this._teeFor(me); const t = this._teamMeta(me.team_no);
+    const key = this.code + ':' + me.id; const w = this._wake[key];
+    if (!w || (!w.loading && (w.prep !== q.prep || w.startKey !== q.start || w.route !== q.route))) setTimeout(() => this.calcWake(true), 0);
+    const seg = (k, list) => `<div class="gq-seg">${list.map(([v, label]) => `<button type="button" class="${String(q[k]) === String(v) ? 'on' : ''}" onclick="Group.setQa('${k}', ${typeof v === 'number' ? v : `'${v}'`})">${label}</button>`).join('')}</div>`;
+    const P = [30, 45, 60, 90]; if (!P.includes(q.prep)) { P.push(q.prep); P.sort((a, b) => a - b); }
+    const meal = e.meal_before && e.meal_before.lat;
+    const mv = me.transport === 'ride' ? 'ride' : 'self';
+    let wake;
+    if (!w || w.loading) wake = `<div class="gm-wake wait">출발 시간을 계산하는 중…</div>`;
+    else if (w.err) wake = `<div class="gm-wake wait">${U.esc(w.err)}</div>`;
+    else wake = `<div class="gm-wake"><div><span>기상</span><b>${w.wake}</b></div><i>›</i><div><span>출발</span><b>${w.depart}</b></div><i>›</i><div><span>${w.toMeal ? '식당 도착' : '도착'}</span><b>${w.arrive}</b></div></div>
+      <div class="gm-base">${w.base === 'home' ? '🏠 집' : w.base === 'office' ? '🏢 회사' : '📍 지금 위치'}에서 차로 약 ${w.min}분${w.est ? ' (거리로 어림)' : ''}</div>`;
+    return `
+      <div class="gp-card gm-card">
+        <div class="gm-head"><div class="gm-title">${U.esc(me.name)}님 일정</div><button class="gp-link danger" onclick="Group.becomeAbsent()">불참으로 바꾸기</button></div>
+        ${linked ? '<div class="gm-done">✓ 내 일정에 등록됨 · 알람 켜짐</div>' : ''}
+        <div class="gm-row"><span>⛳ 내 조</span><b>${me.team_no ? `${me.team_no}조` : '조 미정'}${t && t.course ? ` · ${U.esc(t.course)}` : ''}</b></div>
+        <div class="gm-row"><span>🕖 티업</span><b class="gold">${U.esc(tee)}</b></div>
+        ${e.meal_before && e.meal_time ? `<div class="gm-row"><span>🍲 아침</span><b>${U.esc(e.meal_time)} ${U.esc(e.meal_before.name)}</b></div>` : ''}
+        ${wake}
+        ${linked ? '' : `<div class="gq-card gq-in">
+          <div class="lab">어디서 출발해요?</div>
+          ${seg('start', [['집', '🏠 집'], ['회사', '🏢 회사'], ['직접 입력', '✏️ 직접 입력']])}
+          <div class="lab">준비 시간</div>
+          ${seg('prep', P.map(v => [v, v + '분']))}
+          ${meal ? `<div class="lab">어디로 먼저 가요?</div>${seg('route', [['course', '⛳ 골프장'], ['meal', '🍲 아침 식당']])}` : ''}
+          <div class="lab">어떻게 가요?</div>
+          <div class="gq-seg"><button type="button" class="${mv === 'self' ? 'on' : ''}" onclick="Group.setMove2('self')">🚗 내 차로</button><button type="button" class="${mv === 'ride' ? 'on' : ''}" onclick="Group.setMove2('ride')">🙋 얻어 탈래요</button></div>
+          ${mv === 'ride' ? `<input id="gp-ridenote" class="gp-input" maxlength="40" placeholder="어디서 타면 좋을지 (예: 수원역)" value="${U.esc(me.ride_note || '')}" onchange="Group.setMove2('ride')">` : ''}
+        </div>`}
+        ${linked ? `<button class="gp-btn navy" onclick="App.viewTimeline(${State.schedules.indexOf(linked)})">내 일정 타임라인 보기</button>`
+          : `<button class="gp-btn navy" onclick="Group.quickAdd()">📅 내 일정에 등록</button><div class="gm-hint">누르면 내 일정에 들어가고 타임라인이 열려요</div>`}
+        ${typeof AutoNav !== 'undefined' ? AutoNav.quickHTML([
+          e.meal_before ? { label: '아침 식당', name: e.meal_before.name, lat: e.meal_before.lat, lng: e.meal_before.lng } : null,
+          e.course ? { label: '골프장', name: e.course.name, lat: e.course.lat, lng: e.course.lng } : null,
+          e.meal_after ? { label: '뒤풀이', name: e.meal_after.name, lat: e.meal_after.lat, lng: e.meal_after.lng } : null,
+        ]) : ''}
+      </div>`;
+  },
+  /** 서버에 참석/불참 알리기 (조용히) */
+  async _respondQuiet(me, status) {
+    const note = U.$('#gp-ridenote');
+    if (me.transport === 'ride' && note) me.ride_note = note.value;
+    const r = await this.rpc('ge_respond', {
+      p_code: this.code, p_member: me.id, p_token: this.token(this.code), p_status: status,
+      p_transport: status === 'yes' ? (me.transport || 'self') : null,
+      p_ride_note: status === 'yes' && me.transport === 'ride' ? (me.ride_note || null) : null
+    }, true);
+    if (r && r.error === 'taken') { U.toast('다른 기기에서 이미 고른 이름이에요. 모임을 만든 사람에게 풀어 달라고 하세요.'); this.unpick(); return false; }
+    if (!r || !r.ok) throw new Error(r && r.error);
+    me.status = status; return true;
+  },
+  async setMove2(t) {
+    const me = this._member(this.pickId); if (!me) return;
+    me.transport = t; this.render();
+    try { await this._respondQuiet(me, 'yes'); } catch (err) { U.toast('저장하지 못했어요. 인터넷 연결을 확인해 주세요.'); }
+  },
+  /** 이름 고르기 전: 불참 알리기 → 이름 고르는 창 */
+  openAbsent() {
+    const e = this.ev; if (!e) return;
+    const list = e.members.filter(m => !m.is_owner);
+    this._absentPick = null;
+    App.showModal('누가 못 가나요?', `
+      <div style="font-size:14px;color:#64748b;margin:-4px 0 12px;">내 이름을 고르고 아래 버튼을 눌러 주세요</div>
+      <div class="gp-pickrow" id="gp-absent-names">${list.map(m => `<button data-id="${m.id}" onclick="Group._pickAbsent(${m.id})">${U.esc(m.name)}</button>`).join('')}</div>
+      <div class="gp-two" style="margin-top:6px;"><button class="gp-btn line" onclick="App.closeModal()">취소</button><button class="gp-btn del" id="gp-absent-go" disabled onclick="Group.confirmAbsent()">불참으로 알리기</button></div>`);
+  },
+  _pickAbsent(id) {
+    this._absentPick = id; const m = this._member(id);
+    document.querySelectorAll('#gp-absent-names button').forEach(b => b.classList.toggle('no', Number(b.dataset.id) === id));
+    const go = U.$('#gp-absent-go'); if (go) { go.disabled = false; go.textContent = `${m ? m.name : ''} 불참으로 알리기`; }
+  },
+  async confirmAbsent() {
+    const m = this._member(this._absentPick); if (!m) return;
+    App.closeModal();
+    this.pickId = m.id; this.setMyPick(this.code, m.id);
+    try { if (await this._respondQuiet(m, 'no')) U.toast('불참으로 알렸어요.'); } catch (err) { U.toast('보내지 못했어요. 잠시 후 다시 해 주세요.'); }
+    await this.load();
+  },
+  /** 등록했다가 못 가게 됐을 때 */
+  async becomeAbsent() {
+    const me = this._member(this.pickId); if (!me) return;
+    if (!confirm(`${me.name}님, 이번 모임에 불참으로 바꿀까요?`)) return;
+    try { await this._respondQuiet(me, 'no'); } catch (err) { U.toast('보내지 못했어요. 잠시 후 다시 해 주세요.'); return; }
+    const linked = (State.schedules || []).filter(sc => sc && sc.groupCode === this.code);
+    if (linked.length && confirm('이 모임으로 만든 내 일정(출발 시간·알람)도 지울까요?')) {
+      linked.forEach(sc => { try { if (typeof Timeline !== 'undefined' && Timeline.clearSchedAlarms) Timeline.clearSchedAlarms(sc, true); } catch (er) { } });
+      State.schedules = State.schedules.filter(sc => !linked.includes(sc)); State.saveSchedules();
+    }
+    U.toast('불참으로 알렸어요.');
+    await this.load();
+  },
+  async rejoin() {
+    const me = this._member(this.pickId); if (!me) return;
+    try { await this._respondQuiet(me, 'yes'); U.toast('참석으로 바꿨어요.'); } catch (err) { U.toast('보내지 못했어요. 잠시 후 다시 해 주세요.'); }
+    await this.load();
+  },
+
   /** 기준: 집 주소가 있으면 집, 없으면 지금 위치 (앱 없이 카톡 링크로 열어도 동작) */
   async calcWake(force) {
     const e = this.ev; const me = this._member(this.pickId) || (e.i_am_owner ? e.members.find(m => m.is_owner) : null);
@@ -310,8 +411,11 @@ const Group = {
     const key = this.code + ':' + me.id;
     if (this._wake[key] && !force && !this._wake[key].err) return;
     this._wake[key] = { loading: true }; this.render();
-    const home = State.userAddresses && State.userAddresses.home && State.userAddresses.home.lat ? State.userAddresses.home : null;
-    let from = home ? { lat: home.lat, lng: home.lng, base: 'home' } : null;
+    const q = this._qa();
+    const A = State.userAddresses || {};
+    const pickAddr = q.start === '회사' ? (A.office && A.office.lat ? { a: A.office, base: 'office' } : null) : q.start === '집' ? (A.home && A.home.lat ? { a: A.home, base: 'home' } : null) : null;
+    const home = A.home && A.home.lat ? A.home : null;
+    let from = pickAddr ? { lat: pickAddr.a.lat, lng: pickAddr.a.lng, base: pickAddr.base } : (q.start === '집' && home ? { lat: home.lat, lng: home.lng, base: 'home' } : null);
     if (!from) {
       from = await new Promise(res => {
         if (!navigator.geolocation) return res(null);
@@ -320,16 +424,16 @@ const Group = {
         navigator.geolocation.getCurrentPosition(p => fin({ lat: p.coords.latitude, lng: p.coords.longitude, base: 'here' }), () => fin(null), { timeout: 8000, maximumAge: 600000 });
       });
     }
-    if (!from) { this._wake[key] = { err: '위치를 알 수 없어요. 위치 권한을 켜거나, 앱에서 집 주소를 넣어 주세요.' }; this.render(); return; }
-    const toMeal = !!(e.meal_before && e.meal_time && e.meal_before.lat);
+    if (!from) { this._wake[key] = { err: '위치를 알 수 없어요. 위치 권한을 켜거나, 앱에서 집 주소를 넣어 주세요.', prep: q.prep, startKey: q.start, route: q.route }; this.render(); return; }
+    const toMeal = !!(e.meal_before && e.meal_time && e.meal_before.lat) && q.route === 'meal';
     const dest = toMeal ? e.meal_before : e.course;
     let min = null, est = false;
     try { min = await TmapAPI.getRouteTime(from.lng, from.lat, dest.lng, dest.lat); } catch (err) { min = null; }
     if (!min) { est = true; min = (typeof Register !== 'undefined' && Register.estimateDriveMin) ? Register.estimateDriveMin(from.lng, from.lat, dest.lng, dest.lat) : 60; }
-    const prep = 30;
+    const prep = q.prep || 30;
     const arrive = toMeal ? e.meal_time : this._minus(this._teeFor(me), 40);   // 티업 40분 전 도착 (앱 일정과 같은 기준)
     const depart = this._minus(arrive, min);
-    this._wake[key] = { wake: this._minus(depart, prep), depart, arrive, min, est, prep, base: from.base, toMeal };
+    this._wake[key] = { wake: this._minus(depart, prep), depart, arrive, min, est, prep, base: from.base, toMeal, startKey: q.start, route: q.route };
     this.render();
   },
 
@@ -1044,31 +1148,27 @@ const Group = {
     let myPanel = owner ? `${teamMode && ownerMe && ownerMe.team_no ? this._myCardHTML(ownerMe) : ''}${pending.length ? `<button class="gp-btn navy" style="margin:0 0 8px" onclick="Group.share('remind')">🔔 아직 답 안 한 ${pending.length}명에게 다시 알리기</button>` : ''}
       <button class="gp-btn line" style="margin:0 0 12px" onclick="Group.addToMine()">📅 내 일정에도 등록 (출발 시간·알람 계산)</button>` : '';
     if (!owner) {
+      // 12/20: 공유는 참가자에게만 가므로 '참석' 버튼 없음 — 이름을 고르면 참석, 카드 하나에서 출발 설정 → [내 일정에 등록] → 타임라인
       if (!me) {
         const choices = e.members.filter(m => !m.is_owner);
         myPanel = `
           <div class="gp-ask">
-            <div class="gp-lab">나는 누구인가요?</div>
+            <div class="gp-lab" style="font-size:16px;">나는 누구인가요?</div>
+            <div class="gp-note" style="margin:-2px 0 10px;">이름을 누르면 내 조·티업과 출발 시간이 나와요</div>
             <div class="gp-pickrow">${choices.map(m => `<button class="${m.claimed ? 'taken' : ''}" onclick="Group.pickMe(${m.id})">${U.esc(m.name)}${m.claimed ? ' ✓' : ''}</button>`).join('')}
               <button class="add" onclick="Group.joinSelf()">＋ 명단에 없어요</button></div>
-            <div class="gp-note">✓ 표시는 이미 다른 기기에서 고른 이름이에요.</div>
+            ${choices.some(m => m.claimed) ? '<div class="gp-note">✓ 표시는 이미 다른 기기에서 고른 이름이에요.</div>' : ''}
+            <div class="gp-absent-row"><span>이번엔 못 가나요?</span><button onclick="Group.openAbsent()">불참 알리기</button></div>
+          </div>`;
+      } else if (me.status === 'no') {
+        myPanel = `
+          <div class="gp-ask">
+            <div class="gp-lab" style="font-size:16px;">${U.esc(me.name)}님은 불참으로 알렸어요</div>
+            <div class="gp-note" style="margin:-2px 0 10px;">갈 수 있게 되면 아래를 눌러 주세요</div>
+            <button class="gp-btn navy" onclick="Group.rejoin()">다시 참석할게요</button>
           </div>`;
       } else {
-        const t = me.transport;
-        myPanel = `
-          ${teamMode ? this._myCardHTML(me) : ''}
-          ${this._quickAddHTML(me)}
-          <div class="gp-ask">
-            <div class="gp-lab">${U.esc(me.name)}님, 어떻게 가세요? <button class="gp-link" onclick="Group.unpick()">내가 아니에요</button></div>
-            <div class="gp-opt ${t === 'self' ? 'on' : ''}" onclick="Group.setMove('self')"><div class="gp-rd"></div><div>내 차로 직접 가요<small>같이 탈 사람은 단체 톡방에서 얘기해요</small></div></div>
-            <div class="gp-opt ${t === 'ride' ? 'on' : ''}" onclick="Group.setMove('ride')"><div class="gp-rd"></div><div>다른 사람 차 타고 싶어요<small>모임을 만든 사람이 차를 정해 줘요</small></div></div>
-            ${t === 'ride' ? `<input id="gp-ridenote" class="gp-input" maxlength="40" placeholder="어디서 타면 좋을지 (예: 수원역)" value="${U.esc(me.ride_note || '')}">` : ''}
-            <div class="gp-two">
-              <button class="gp-btn navy" onclick="Group.respond('yes')">${me.status === 'yes' ? '✅ 참석 (수정 저장)' : '✅ 참석'}</button>
-              <button class="gp-btn line" onclick="Group.respond('no')">${me.status === 'no' ? '불참으로 응답함' : '이번엔 못 가요'}</button>
-            </div>
-            ${me.status === 'yes' ? `<button class="gp-btn line" onclick="Group.addToMine()">📅 내 일정에 등록 (출발 시간·알람 계산)</button>` : ''}
-          </div>`;
+        myPanel = this._mergedCardHTML(me);
       }
     }
 
@@ -1214,7 +1314,9 @@ const Group = {
   pickMe(id) {
     const m = this._member(id); if (!m) return;
     if (m.claimed && !confirm(`'${m.name}'은(는) 이미 다른 기기에서 고른 이름이에요. 본인이 맞나요?\n(본인이 아니면 저장되지 않아요. 모임을 만든 사람에게 풀어 달라고 하세요)`)) return;
-    this.pickId = id; this.setMyPick(this.code, id); this.render();
+    this.pickId = id; this.setMyPick(this.code, id);
+    if (m.status !== 'yes' && m.status !== 'no') { m.transport = m.transport || 'self'; this._respondQuiet(m, 'yes').then(ok => { if (ok) this.render(); }).catch(() => { }); }
+    this.render();
   },
   unpick() { this.pickId = null; this.setMyPick(this.code, null); this.render(); },
   async joinSelf() {
