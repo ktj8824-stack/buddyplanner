@@ -403,8 +403,13 @@ const U = {
       await P.shareFeed({ template: JSON.stringify(t) });
       return true;
     } catch (e) {
-      console.warn('[KakaoShare] 앱 공유 실패 → 휴대폰 공유 창', e);
-      return false;
+      // 12/19: 앱 안 카카오 공유가 안 되면 글(긴 링크)로 가지 않게, 아이폰처럼 buddyplanner.kr 중계 페이지를 브라우저로 열어 카드로 보냄
+      console.warn('[KakaoShare] 앱 공유 실패 → 중계 페이지', e);
+      try {
+        const b = btoa(unescape(encodeURIComponent(JSON.stringify(feed)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        window.location.href = 'https://buddyplanner.kr/kshare.html#' + b;
+        return true;
+      } catch (e2) { return false; }
     }
   },
 
