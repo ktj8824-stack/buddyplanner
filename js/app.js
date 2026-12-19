@@ -489,7 +489,13 @@ const App = {
     if (!AdMob) return;
     let hidden = false, t = null;
     const check = () => {
-      const open = !!document.querySelector('.modal-bg, .modal-overlay, .v2-alarm');
+      // 12/20: 길안내 창(an-bg)·설치 안내(ha-bg) 등 body에 바로 붙는 전체 화면 창도 모두 (광고 아래로 버튼이 가려지던 문제)
+      const big = () => [...document.body.children].some(el => {
+        if (el.id === 'app' || /^(SCRIPT|STYLE|LINK)$/.test(el.tagName) || el.classList.contains('toast')) return false;
+        const cs = getComputedStyle(el);
+        return cs.position === 'fixed' && cs.display !== 'none' && cs.visibility !== 'hidden' && el.offsetHeight >= window.innerHeight * 0.6;
+      });
+      const open = !!document.querySelector('.modal-bg, .modal-overlay, .v2-alarm, #an-bg, .ha-bg, #an-guide') || big();
       const want = open || this.bannerHiddenOn(State.screen);
       if (open && !hidden) { hidden = true; AdMob.hideBanner().catch(() => { }); }
       else if (!open && hidden) { hidden = false; if (!want) AdMob.resumeBanner().catch(() => { }); }
