@@ -6,6 +6,7 @@
 #   ANDROID_KEYSTORE_B64       업로드 키 파일(buddy-release.keystore)을 base64 로 바꾼 글자
 #   ANDROID_KEYSTORE_PASSWORD  키 파일 비밀번호 (키 비밀번호도 같음)
 #   ANDROID_KEY_ALIAS          키 이름 (버디는 jm_alias)
+#   PLAY_SERVICE_ACCOUNT_JSON  (자동 업로드용) 구글 클라우드 서비스 계정 열쇠 JSON 내용 전체 — 플레이 콘솔에서 출시 권한을 준 계정
 name: 안드로이드 플레이 AAB
 on:
   workflow_dispatch:
@@ -14,6 +15,19 @@ on:
         description: '버전 이름 (예: 1.1.1)'
         required: true
         default: '1.1.1'
+      play:
+        description: '플레이 콘솔에 올리기'
+        type: choice
+        default: '안 올림 (파일만)'
+        options:
+          - '안 올림 (파일만)'
+          - '내부 테스트'
+          - '프로덕션 (검토 전송 직전까지)'
+          - '프로덕션 (검토까지 보내기)'
+      notes:
+        description: '출시 노트 (한국어, 500자까지)'
+        required: false
+        default: '사용성 개선과 오류 수정'
 permissions:
   contents: read
 jobs:
@@ -106,3 +120,20 @@ jobs:
           name: BuddyPlanner-release-aab
           path: BuddyPlanner-*.aab
           retention-days: 30
+      - name: 플레이 콘솔에 올리기
+        if: ${{ inputs.play != '안 올림 (파일만)' }}
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY: ${{ inputs.play }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          test -n "$PLAY_JSON" || { echo "::error::PLAY_SERVICE_ACCOUNT_JSON Secret 이 없어요 (서비스 계정 열쇠 JSON)"; exit 1; }
+          pip install --quiet google-auth requests
+          case "$PLAY" in
+            '내부 테스트') TRACK=internal; ST=completed;;
+            '프로덕션 (검토 전송 직전까지)') TRACK=production; ST=draft;;
+            *) TRACK=production; ST=completed;;
+          esac
+          CODE=$((100 + ${{ github.run_number }}))
+          python3 scripts/play_upload.py com.myB "$BUILD_NAME" "$TRACK" "$ST" "$CODE" "$NOTES"
+
