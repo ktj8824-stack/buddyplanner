@@ -45,6 +45,17 @@ if (!ver) {
   console.log('새 버전 만듦', version);
 }
 console.log('버전 상태', ver.attributes.appStoreState || ver.attributes.appVersionState);
+// 이미 심사 대기 중이면 (새 빌드로 바꾸려고) 기존 제출을 취소하고 다시 제출
+if (['WAITING_FOR_REVIEW', 'IN_REVIEW'].includes(ver.attributes.appStoreState || ver.attributes.appVersionState)) {
+  const subs = (await call('GET', `/reviewSubmissions?filter[app]=${app.id}&filter[platform]=IOS&filter[state]=WAITING_FOR_REVIEW,IN_REVIEW`)).data || [];
+  for (const sb of subs) { await call('PATCH', `/reviewSubmissions/${sb.id}`, { data: { type: 'reviewSubmissions', id: sb.id, attributes: { canceled: true } } }); console.log('기존 심사 제출 취소', sb.id); }
+  for (let i = 0; i < 40; i++) {
+    await sleep(15000);
+    ver = (await call('GET', `/appStoreVersions/${ver.id}`)).data;
+    const st = ver.attributes.appStoreState || ver.attributes.appVersionState; console.log('버전 상태', st);
+    if (!['WAITING_FOR_REVIEW', 'IN_REVIEW'].includes(st)) break;
+  }
+}
 await call('PATCH', `/appStoreVersions/${ver.id}/relationships/build`, { data: { type: 'builds', id: build.id } });
 console.log('버전에 빌드를 붙였어요');
 
