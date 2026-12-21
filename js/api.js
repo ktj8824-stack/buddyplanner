@@ -257,14 +257,24 @@ const WeatherAPI = {
     if (code === 3) return { text: '구름 많음', icon: '☁️' };
     if (code >= 45 && code <= 48) return { text: '안개 (가시거리 주의)', icon: '🌫️' };
     if (code >= 51 && code <= 55) return { text: '이슬비', icon: '🌦️' };
+    // 12/15 점검: 어는 비·눈 소나기 코드가 빠져 '구름 조금'으로 나오던 것 (겨울 새벽 라운딩에서 가장 위험한 날씨)
+    if (code === 56 || code === 57) return { text: '어는 이슬비 (길 얼음 주의)', icon: '🧊', snow: true };
     if (code >= 61 && code <= 65) return { text: '비 예보', icon: '🌧️' };
-    if (code >= 71 && code <= 77) return { text: '눈', icon: '❄️' };
+    if (code === 66 || code === 67) return { text: '어는 비 (길 얼음 주의)', icon: '🧊', snow: true };
+    if (code >= 71 && code <= 77) return { text: '눈', icon: '❄️', snow: true };
     if (code >= 80 && code <= 82) return { text: '소나기', icon: '🌦️' };
+    if (code === 85 || code === 86) return { text: '눈 소나기', icon: '❄️', snow: true };
     if (code >= 95 && code <= 99) return { text: '뇌우 (낙뢰 주의)', icon: '⛈️' };
     return { text: '구름 조금', icon: '⛅' };
   },
 
-  getGolfAdvice(temp, windSpeed, rainProb) {
+  /** 이 날씨 코드가 눈·어는 비인지 (비 예보 문구를 '눈'으로) */
+  isSnowCode(code) { return !!(this.getWeatherDesc(code) || {}).snow; },
+  /** 비 확률 줄에 붙일 말: 눈·어는 비면 '눈', 아니면 '비' */
+  precipWord(code) { const c = Number(code); if (c === 56 || c === 57 || c === 66 || c === 67) return '어는 비'; return this.isSnowCode(c) ? '눈' : '비'; },
+
+  getGolfAdvice(temp, windSpeed, rainProb, code) {
+    if (rainProb >= 60 && this.isSnowCode(code)) return '눈 소식이 있습니다. 새벽 길이 미끄러울 수 있어요 — 골프장 운영 여부를 확인하고 여유 있게 출발하세요.';
     if (rainProb >= 60) return '비 소식이 있습니다. 방수 자켓과 레인그립을 꼭 챙기세요! ☔';
     if (windSpeed >= 5) return `바람이 다소 강합니다 (${windSpeed}m/s). 한두 클럽 길게 잡으세요! 💨`;
     if (temp >= 28) return '기온이 높습니다. 충분한 수분 섭취와 자외선 차단 필수! ☀️';
@@ -311,6 +321,7 @@ const WeatherAPI = {
           temp: Math.round(h.temperature_2m[i]),
           pop: h.precipitation_probability[i] == null ? 0 : h.precipitation_probability[i],
           wind: Math.round(h.wind_speed_10m[i] * 10) / 10,
+          code: h.weather_code[i],
           icon: info.icon,
           text: info.text
         };
@@ -319,7 +330,8 @@ const WeatherAPI = {
 
       const maxPop = Math.max(...hours.map(x => x.pop));
       const maxWind = Math.max(...hours.map(x => x.wind));
-      return { hours, advice: this.getGolfAdvice(hours[0].temp, maxWind, maxPop) };
+      const wet = hours.reduce((a, b) => (b.pop > a.pop ? b : a), hours[0]);
+      return { hours, advice: this.getGolfAdvice(hours[0].temp, maxWind, maxPop, wet.code) };
     } catch (e) {
       console.warn('WeatherAPI forecast error:', e);
       return null;
@@ -343,7 +355,7 @@ const WeatherAPI = {
         weatherText: wInfo.text,
         weatherIcon: wInfo.icon,
         windSpeed: windMs,
-        advice: this.getGolfAdvice(cur.temperature_2m, windMs, cur.precipitation > 0 ? 70 : 0)
+        advice: this.getGolfAdvice(cur.temperature_2m, windMs, cur.precipitation > 0 ? 70 : 0, cur.weather_code)
       };
     } catch (e) {
       console.warn('WeatherAPI fetch error:', e);

@@ -1270,7 +1270,10 @@ const Timeline = {
     const h = fc && fc.hours && fc.hours[0]; const e = el();
     if (!h || !e) return;
     const maxPop = Math.max(...fc.hours.map(x => x.pop || 0));
-    if (maxPop >= 50) { e.textContent = `☔ 비 예보 ${maxPop}% · 우산·여벌 옷 챙기세요`; }
+    const wet = fc.hours.reduce((a, b) => ((b.pop || 0) > (a.pop || 0) ? b : a), fc.hours[0]);
+    const word = WeatherAPI.precipWord ? WeatherAPI.precipWord(wet.code) : '비';
+    if (maxPop >= 50 && word !== '비') { e.textContent = `${word === '눈' ? '❄️' : '🧊'} ${word} 예보 ${maxPop}% · 길이 미끄러울 수 있어요, 여유 있게 출발하세요`; }
+    else if (maxPop >= 50) { e.textContent = `☔ 비 예보 ${maxPop}% · 우산·여벌 옷 챙기세요`; }
     else if (h.temp <= 3) { e.textContent = `🧣 티오프 ${h.temp}° · 쌀쌀해요, 보온 챙기세요`; }
     else { e.textContent = `${h.icon || '🌤️'} 티오프 ${h.text || ''} ${h.temp}°${h.wind ? ' · 바람 ' + h.wind + 'm/s' : ''}`; e.classList.add('soft'); }
     e.hidden = false;
@@ -1333,6 +1336,17 @@ const Timeline = {
       }
       if (!from && homeOk && s.startLat && s.startLng) from = { lat: +s.startLat, lng: +s.startLng };
       if (!from) return null;
+      // 12/15 점검: 이미 픽업 장소에 와서 친구를 기다리는 중이면(300m 안) '예정보다 ○분 늦어요·사과 글'이 아니라
+      // 다음 곳(다음 픽업 → 식당 → 골프장) 기준으로 — '지금 태우고 출발하면 몇 시 도착'
+      const near = (a, b) => { const dy = (a.lat - b.lat) * 111, dx = (a.lng - b.lng) * 88; return Math.sqrt(dx * dx + dy * dy) < 0.3; };
+      if (dest && (meetTarget || (meet && dest === meet)) && near(from, dest)) {
+        const pk = (Array.isArray(tl.pickups) ? tl.pickups : []).filter(p => pt(p));
+        const i = meetTarget ? pk.indexOf(meetTarget) : -1;
+        const nx = pk[i + 1];
+        if (nx) { dest = pt(nx); plan = nx.leg; target = nx.arrive; meetTarget = nx; }
+        else { dest = rest || pt(s.course); plan = tl.meetTravelDur; target = rest ? tl.mealStart : tl.arrival; meetTarget = null; }
+        if (!dest) return null;
+      }
       // 길 찾기가 10초 넘게 걸리면 포기
       const eta = await Promise.race([TmapAPI.getRouteTime(from.lng, from.lat, dest.lng, dest.lat), new Promise(r => setTimeout(() => r(null), 10000))]);
       if (!eta || eta > 600) return null;
