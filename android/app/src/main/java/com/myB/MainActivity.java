@@ -21,6 +21,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(KakaoSharePlugin.class);
+        registerPlugin(InstallReferrerPlugin.class);   // 설치 후 처음 열 때 공유받은 일정 이어받기
         registerPlugin(CarNavPlugin.class);       // 차에 타면 자동 길안내 (차량 블루투스 감지)   // 앱에서 카카오톡 공유 (일정 카드 + 버튼)
         super.onCreate(savedInstanceState);
         

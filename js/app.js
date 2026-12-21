@@ -69,7 +69,7 @@ const App = {
         window.Capacitor.Plugins.App.addListener('appUrlOpen', (data) => {
           if (data && data.url) {
             console.log('🔗 DeepLink appUrlOpen triggered:', data.url);
-            App.handleIncomingUrl(data.url);
+            App._nativeUrl(data.url);
           }
         });
       } catch (e) {
@@ -86,6 +86,15 @@ const App = {
     } else if (initialSched) {
       window.history.replaceState('', document.title, window.location.pathname);
       hasShared = true;
+    }
+
+    // 12/19: 앱이 공유 링크(com.myB://share?… · buddyplanner://share?…)로 처음 켜진 경우 + 설치 후 첫 실행 이어받기
+    if (U.isNativeApp()) {
+      try {
+        const A = window.Capacitor.Plugins.App;
+        if (A && A.getLaunchUrl) A.getLaunchUrl().then(r => { if (r && r.url && /[?&](b|s|g)=/.test(r.url)) this._nativeUrl(r.url); }).catch(() => {});
+      } catch (e) { }
+      try { if (typeof HomeAdd !== 'undefined') HomeAdd.nativeFirstOpen(hasShared); } catch (e) { }
     }
 
     // 업데이트 전부터 로그인해 쓰던 사용자는 클라우드 세션이 없으므로 연결 안내 (하루 1회)
@@ -480,7 +489,13 @@ const App = {
     if (!AdMob) return;
     let hidden = false, t = null;
     const check = () => {
-      const open = !!document.querySelector('.modal-bg, .modal-overlay, .v2-alarm');
+      // 12/20: 길안내 창(an-bg)·설치 안내(ha-bg) 등 body에 바로 붙는 전체 화면 창도 모두 (광고 아래로 버튼이 가려지던 문제)
+      const big = () => [...document.body.children].some(el => {
+        if (el.id === 'app' || /^(SCRIPT|STYLE|LINK)$/.test(el.tagName) || el.classList.contains('toast')) return false;
+        const cs = getComputedStyle(el);
+        return cs.position === 'fixed' && cs.display !== 'none' && cs.visibility !== 'hidden' && el.offsetHeight >= window.innerHeight * 0.6;
+      });
+      const open = !!document.querySelector('.modal-bg, .modal-overlay, .v2-alarm, #an-bg, .ha-bg, #an-guide') || big();
       const want = open || this.bannerHiddenOn(State.screen);
       if (open && !hidden) { hidden = true; AdMob.hideBanner().catch(() => { }); }
       else if (!open && hidden) { hidden = false; if (!want) AdMob.resumeBanner().catch(() => { }); }
@@ -995,6 +1010,16 @@ const App = {
     const out = clean(data);
     if (!/^\d{1,2}:\d{2}$/.test(out.teeOff || '')) out.teeOff = '07:00';
     return out;
+  },
+
+  /** 앱으로 들어온 주소 — 같은 주소가 겹쳐 와도(처음 켜질 때 + 이벤트) 한 번만 */
+  _nativeUrl(url) {
+    if (!url) return;
+    const now = Date.now();
+    if (url === this._lastNatUrl && now - (this._lastNatT || 0) < 8000) return;
+    this._lastNatUrl = url; this._lastNatT = now;
+    try { if (typeof HomeAdd !== 'undefined') HomeAdd.closeSheet(); } catch (e) { }
+    this.handleIncomingUrl(url);
   },
 
   handleIncomingUrl(urlStr) {

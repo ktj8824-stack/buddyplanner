@@ -785,7 +785,9 @@ ${this._afterHTML()}
   confirmDateTime() {
     const v = this._readDT(); if (!v) return;
     const apply = () => {
+      const auto = this._autoMeetBefore();
       this.date = v.date; this.timeH = v.h; this.timeM = v.m;
+      this._autoMeetAfter(auto);
       const de = U.$('#r-date'); if (de) { de.textContent = U.fmtDateShort(v.date); de.classList.remove('is-empty'); }
       const te = U.$('#r-time'); if (te) { te.textContent = this._hm(v.h, v.m); te.classList.remove('is-empty'); }
       App.closeModal(); U.haptic();
@@ -1081,15 +1083,23 @@ ${this._afterHTML()}
 
   setRoundLength(k, btn) {
     if (!ROUND_LENGTHS[k]) return;
+    const auto = this._autoMeetBefore();
     this.roundLength = k;
+    this._autoMeetAfter(auto);
     U.$$('#r-round-pills .pill').forEach(b => b.classList.toggle('on', b.dataset.k === k));
     this._refreshAfter();
     U.haptic();
   },
 
+  /** 12/19: 로비·식당 약속 시간을 손으로 바꾸지 않았으면, 샤워·홀 수·티오프가 바뀔 때 같이 다시 계산 */
+  _autoMeetBefore() { const am = this.afterMeet || {}; return am.mode && am.mode !== 'asap' && (!am.time || am.time === this._defaultMeetTime(am.mode)); },
+  _autoMeetAfter(wasAuto) { if (wasAuto && this.afterMeet && this.afterMeet.mode !== 'asap') this.afterMeet = { mode: this.afterMeet.mode, time: this._defaultMeetTime(this.afterMeet.mode) }; },
+
   setShower(t) {
     if (!SHOWER_OPTS.includes(t)) return;
+    const auto = this._autoMeetBefore();
     this.showerMin = t;
+    this._autoMeetAfter(auto);
     try { localStorage.setItem('bp_last_shower', String(t)); } catch (e) { }
     this._refreshAfter();
     U.haptic();

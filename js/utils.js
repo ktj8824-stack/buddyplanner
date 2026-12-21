@@ -1,3 +1,31 @@
+/* 12/20: 아이폰 앱에서 웹 위치 기능을 쓰면 "localhost가 위치를 사용하려고 합니다" 창이 또 뜸
+   → 앱 위치 기능(@capacitor/geolocation)으로 바꿔 끼워서 앱 권한 한 번만 묻게 */
+(function () {
+  try {
+    const C = window.Capacitor;
+    if (!C || !C.isNativePlatform || !C.isNativePlatform() || C.getPlatform() !== 'ios' || !navigator.geolocation) return;
+    const G = (C.Plugins && C.Plugins.Geolocation) || (C.registerPlugin ? C.registerPlugin('Geolocation') : null);
+    if (!G || !G.getCurrentPosition) return;
+    const conv = p => ({ coords: p.coords, timestamp: p.timestamp || Date.now() });
+    const errOf = e => ({ code: /denied|permission/i.test(String(e && e.message)) ? 1 : 2, message: String(e && e.message || e), PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 });
+    const watches = {}; let n = 0;
+    const geo = {
+      getCurrentPosition(ok, fail, opt) {
+        G.getCurrentPosition({ enableHighAccuracy: !!(opt && opt.enableHighAccuracy), timeout: (opt && opt.timeout) || 10000, maximumAge: (opt && opt.maximumAge) || 0 })
+          .then(p => ok && ok(conv(p))).catch(e => fail && fail(errOf(e)));
+      },
+      watchPosition(ok, fail, opt) {
+        const id = ++n;
+        Promise.resolve(G.watchPosition({ enableHighAccuracy: !!(opt && opt.enableHighAccuracy), timeout: (opt && opt.timeout) || 10000, maximumAge: (opt && opt.maximumAge) || 0 },
+          (p, e) => { if (e) { fail && fail(errOf(e)); } else if (p) { ok && ok(conv(p)); } })).then(cid => { watches[id] = cid; });
+        return id;
+      },
+      clearWatch(id) { const cid = watches[id]; if (cid != null) { try { G.clearWatch({ id: cid }); } catch (e) { } delete watches[id]; } }
+    };
+    Object.defineProperty(navigator, 'geolocation', { value: geo, configurable: true });
+  } catch (e) { console.warn('[geo shim]', e); }
+})();
+
 /* =========================================
    BuddyPlanner v2 — Utilities
    ========================================= */
@@ -386,6 +414,12 @@ const U = {
     C.Plugins = C.Plugins || {};
     const P = C.Plugins.KakaoShare || (typeof C.registerPlugin === 'function' ? (C.Plugins.KakaoShare = C.registerPlugin('KakaoShare')) : null);
     if (!P || !feed || !feed.content) return false;
+    // 12/19: 카카오 SDK 준비는 로그인 화면에서만 하고 있어서, 자동 로그인으로 바로 들어온 사람은 공유가 실패하고
+    //   '복사'로만 넘어가던 문제 → 공유 직전에 한 번 준비 (여러 번 해도 괜찮음)
+    try {
+      const KL = C.Plugins.CapacitorKakaoLogin || (typeof C.registerPlugin === 'function' ? (C.Plugins.CapacitorKakaoLogin = C.registerPlugin('CapacitorKakaoLogin')) : null);
+      if (KL && KL.initialize && !this._kakaoInited) { await KL.initialize({ appKey: (window.APP_CONFIG || {}).KAKAO_NATIVE_APP_KEY || '' }); this._kakaoInited = true; }
+    } catch (e) { console.warn('[KakaoShare] 카카오 준비 실패', e); }
     const lk = (l) => { l = l || {}; const o = {}; if (l.webUrl) o.web_url = l.webUrl; if (l.mobileWebUrl) o.mobile_web_url = l.mobileWebUrl; return o; };
     const c = feed.content;
     const t = {
@@ -397,8 +431,13 @@ const U = {
       await P.shareFeed({ template: JSON.stringify(t) });
       return true;
     } catch (e) {
-      console.warn('[KakaoShare] 앱 공유 실패 → 휴대폰 공유 창', e);
-      return false;
+      // 12/19: 앱 안 카카오 공유가 안 되면 글(긴 링크)로 가지 않게, 아이폰처럼 buddyplanner.kr 중계 페이지를 브라우저로 열어 카드로 보냄
+      console.warn('[KakaoShare] 앱 공유 실패 → 중계 페이지', e);
+      try {
+        const b = btoa(unescape(encodeURIComponent(JSON.stringify(feed)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        window.location.href = 'https://buddyplanner.kr/kshare.html#' + b;
+        return true;
+      } catch (e2) { return false; }
     }
   },
 
@@ -418,6 +457,10 @@ const U = {
   async shareOut({ title = '', text = '', url = '' } = {}) {
     const full = url && text.indexOf(url) < 0 ? `${text}\n${url}` : text;
     try {
+      // 안드로이드 앱: 카카오톡으로 글을 바로 보냄 (카톡이 없으면 휴대폰 공유 창)
+      const KS = this.isNativeApp() && window.Capacitor.getPlatform && Capacitor.getPlatform() === 'android'
+        && (Capacitor.Plugins.KakaoShare || (Capacitor.registerPlugin && (Capacitor.Plugins.KakaoShare = Capacitor.registerPlugin('KakaoShare'))));
+      if (KS && KS.shareText) { await KS.shareText({ text: full, title }); return true; }
       const Share = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Share;
       if (Share) { await Share.share({ title, text: full }); return true; }
       if (navigator.share) { await navigator.share({ title, text: full }); return true; }

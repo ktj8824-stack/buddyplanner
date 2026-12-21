@@ -79,7 +79,8 @@ public final class CarNav {
         Uri pkg = Uri.parse("package:" + ctx.getPackageName());
         Intent i;
         if ("fullscreen".equals(which) && Build.VERSION.SDK_INT >= 34) i = new Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg);
-        else if ("battery".equals(which)) i = new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+        // 12/19: 전체 목록(최적화 안 된 앱만 보여 줌)에는 우리 앱이 안 보여서 → 이 앱 정보 화면으로 (배터리 → 제한 없음)
+        else if ("battery".equals(which)) i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg);
         else if ("notifications".equals(which) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
         } else i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg);
