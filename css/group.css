@@ -211,3 +211,4 @@
 .gp-absent-row span { font-size: 14px; color: #64748b; font-weight: 700; }
 .gp-absent-row button { border: 1.5px solid #fecaca; color: #dc2626; background: #fff; border-radius: 999px; padding: 8px 14px; font-weight: 800; font-size: 14px; cursor: pointer; }
 .gp-pickrow button.no { border-color: #dc2626; color: #dc2626; }
+.gm-done.off { background: #fff7ed; color: #b45309; }
