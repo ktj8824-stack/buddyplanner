@@ -157,10 +157,10 @@ const postMealMinOf = (s) => POST_MEAL_OPTS.includes(Number(s && s.postMealMin))
 /* ── 일정 종류: 라운딩 · 스크린 · 연습장 · 파3 (11/30)
  *  early: 시작 몇 분 전에 도착 · prep: 기본 준비 시간 · plays: 이용(머무는) 시간 선택지 · q: 검색 때 붙일 말 ── */
 const SCHED_KINDS = {
-  round:    { label: '라운딩', icon: '⛳', place: '골프장', placeQ: '어느 골프장인가요?', startQ: '언제 티오프인가요?', start: '티오프', early: 40, prep: 30, q: '' },
-  screen:   { label: '스크린', icon: '🖥️', place: '스크린 골프장', placeQ: '어느 스크린 골프장인가요?', startQ: '언제 시작하나요?', start: '시작', early: 10, prep: 20, plays: [90, 120, 150, 180], play: 120, q: '스크린골프', ph: '매장 이름 검색 (골프존, 카카오VX…)' },
-  practice: { label: '연습장', icon: '🏌️', place: '연습장', placeQ: '어느 연습장인가요?', startQ: '언제 가나요?', start: '시작', early: 0, prep: 10, plays: [60, 90, 120, 180], play: 90, q: '골프연습장', ph: '연습장 이름 검색' },
-  par3:     { label: '파3', icon: '🚩', place: '파3', placeQ: '어느 파3인가요?', startQ: '언제 티오프인가요?', start: '티오프', early: 20, prep: 20, plays: [90, 120, 150, 180], play: 120, q: '파3 골프', ph: '파3 이름 검색' },
+  round:    { label: '라운딩', icon: '⛳', place: '골프장', placeQ: '어느 골프장인가요?', startQ: '언제 티오프인가요?', start: '티오프', early: 40, prep: 30, q: '', pack: '보스턴백, 거리측정기, 골프공' },
+  screen:   { label: '스크린', icon: '🖥️', place: '스크린 골프장', placeQ: '어느 스크린 골프장인가요?', startQ: '언제 시작하나요?', start: '시작', early: 10, prep: 20, plays: [90, 120, 150, 180], play: 120, q: '스크린골프', ph: '매장 이름 검색 (골프존, 카카오VX…)', pack: '골프화, 장갑', indoor: true },
+  practice: { label: '연습장', icon: '🏌️', place: '연습장', placeQ: '어느 연습장인가요?', startQ: '언제 가나요?', start: '시작', early: 0, prep: 10, plays: [60, 90, 120, 180], play: 90, q: '골프연습장', ph: '연습장 이름 검색', pack: '연습할 클럽, 장갑' },
+  par3:     { label: '파3', icon: '🚩', place: '파3', placeQ: '어느 파3인가요?', startQ: '언제 티오프인가요?', start: '티오프', early: 20, prep: 20, plays: [90, 120, 150, 180], play: 120, q: '파3 골프', ph: '파3 이름 검색', pack: '골프공, 장갑, 웨지·퍼터' },
 };
 const kindOf = (s) => s && SCHED_KINDS[s.kind] ? s.kind : 'round';
 const kindInfo = (s) => SCHED_KINDS[kindOf(s)];

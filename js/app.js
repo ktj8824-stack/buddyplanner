@@ -66,6 +66,8 @@ const App = {
     // Capacitor Native DeepLink Event Listener
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
       try {
+        // 12/24 실사용 점검: 안드로이드 '뒤로' 버튼(제스처)을 누르면 어느 화면에서든 앱이 바로 꺼지던 문제 → 창 닫기·이전 화면으로
+        window.Capacitor.Plugins.App.addListener('backButton', () => App.handleBack());
         window.Capacitor.Plugins.App.addListener('appUrlOpen', (data) => {
           if (data && data.url) {
             console.log('🔗 DeepLink appUrlOpen triggered:', data.url);
@@ -157,6 +159,28 @@ const App = {
     try {
       if (office) State.userAddresses.office = office.startsWith('{') ? JSON.parse(office) : { name: office, lat: 0, lng: 0 };
     } catch(e) { State.userAddresses.office = { name: office, lat: 0, lng: 0 }; }
+  },
+
+  /** 안드로이드 뒤로 버튼: ① 떠 있는 창 닫기 ② 이전 화면 ③ 홈이면 앱을 뒤로 보냄(끄지 않음) */
+  handleBack() {
+    const P = (window.Capacitor && window.Capacitor.Plugins) || {};
+    const q = s => document.querySelector(s);
+    try {
+      if (q('#an-guide') && typeof AutoNav !== 'undefined') { AutoNav.closeGuide(); return; }
+      if (q('#an-bg') && typeof AutoNav !== 'undefined') { AutoNav.cancel(); return; }
+      if (q('#ha-sheet-bg') && typeof HomeAdd !== 'undefined') { HomeAdd.closeSheet(); return; }
+      if (q('.v2-sc-overlay') && typeof Record !== 'undefined') { Record.closeRecordForm(); return; }
+      if (q('#app-modal.open')) { this.closeModal(); return; }
+      const ov = [...document.querySelectorAll('.modal-overlay, .modal-bg')].filter(e => e.offsetParent || getComputedStyle(e).position === 'fixed').pop();
+      if (ov) { ov.remove(); return; }
+    } catch (e) { }
+    const s = State.screen;
+    if (['home', 'login', 'onboarding', 'splash'].includes(s)) { if (P.App && P.App.minimizeApp) P.App.minimizeApp().catch(() => { }); return; }
+    if (s === 'register' && typeof Register !== 'undefined') { Register.leave(); return; }
+    if (s === 'group' && typeof Group !== 'undefined' && Group.view !== 'list') { Group.openList(); return; }
+    if (s === 'timeline') { const p = this.prevScreen; this.navigate(p && !['register', 'timeline', 'splash', 'login', 'onboarding'].includes(p) ? p : 'calendar'); return; }
+    if (s === 'upgrade' || s === 'restaurant') { const p = this.prevScreen; this.navigate(p && p !== s && !['register', 'splash', 'login', 'onboarding'].includes(p) ? p : 'home'); return; }
+    this.navigate('home');
   },
 
   navigate(name) {

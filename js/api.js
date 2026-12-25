@@ -117,6 +117,22 @@ const TmapAPI = {
     return [...list.filter(hit), ...list.filter(x => !hit(x))];
   },
 
+  /* 12/24 실사용 점검: 실제 길 시간을 기억 → 일정 수정 화면의 '미리 계산한 일정'이 저장된 타임라인과 같게
+     (예전엔 수정 화면만 직선거리 어림값이라 출발 09:37 ↔ 타임라인 09:48처럼 달랐음) */
+  _rcKey(sx, sy, ex, ey) { const r = v => Number(v).toFixed(3); return [r(sx), r(sy), r(ex), r(ey)].join(','); },
+  _rcGet(sx, sy, ex, ey) {
+    try { const m = JSON.parse(localStorage.getItem('bp_route_cache') || '{}'); const v = m[this._rcKey(sx, sy, ex, ey)]; return v && Date.now() - v.t < 14 * 864e5 ? v.min : null; } catch (e) { return null; }
+  },
+  _rcPut(sx, sy, ex, ey, min) {
+    if (!(min > 0)) return min;
+    try {
+      const m = JSON.parse(localStorage.getItem('bp_route_cache') || '{}'); m[this._rcKey(sx, sy, ex, ey)] = { min, t: Date.now() };
+      const ks = Object.keys(m); if (ks.length > 80) ks.sort((a, b) => m[a].t - m[b].t).slice(0, ks.length - 80).forEach(k => delete m[k]);
+      localStorage.setItem('bp_route_cache', JSON.stringify(m));
+    } catch (e) { }
+    return min;
+  },
+
   /** 길찾기 8초 제한 — 신호가 약해 오래 걸리면 끊고 어림값으로 넘어감 */
   _timeout(ms = 8000) { try { return AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined; } catch (e) { return undefined; } },
 
@@ -137,7 +153,7 @@ const TmapAPI = {
       const data = await response.json();
       if (data && data.features && data.features.length > 0) {
         const totalTimeSeconds = data.features[0].properties.totalTime;
-        return Math.ceil(totalTimeSeconds / 60); // 분 단위 반환
+        return TmapAPI._rcPut(startX, startY, endX, endY, Math.ceil(totalTimeSeconds / 60)); // 분 단위 반환
       }
       return null;
     } catch (error) {
@@ -205,7 +221,7 @@ const TmapAPI = {
       const data = await response.json();
       if (data && data.features && data.features.length > 0) {
         const totalTimeSeconds = data.features[0].properties.totalTime;
-        return Math.ceil(totalTimeSeconds / 60);
+        return TmapAPI._rcPut(startX, startY, endX, endY, Math.ceil(totalTimeSeconds / 60));
       }
       return null;
     } catch (error) {

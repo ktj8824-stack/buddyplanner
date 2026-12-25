@@ -190,6 +190,8 @@ const Calendar = {
   /** 12/04 점검 3번: 다가오는 라운딩을 지우면(비로 취소 등) 동반자에게 보낼 취소 문자 초안을 띄워 줌. 지난 일정은 묻지 않음 */
   offerCancelNotice(s, now) {
     if (!s || !s.date || !this.isUpcoming(s, now)) return false;
+    // 12/24 실사용 점검: 혼자 가는 연습장(동반자 없음)을 지웠는데 '동반자에게 비 때문에 취소 알리기'가 뜨던 문제
+    if (typeof kindOf === 'function' && kindOf(s) === 'practice' && !(s.companions && s.companions.length)) return false;
     setTimeout(() => {
       const bg = App.showModal('동반자에게 취소를 알릴까요?', `
         <div class="pay-success" style="padding-top:var(--sp-2);">

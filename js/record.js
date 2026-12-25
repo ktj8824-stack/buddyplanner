@@ -953,7 +953,7 @@ const Record = {
       const dateInput = document.getElementById('record-date').value;
       if (!dateInput) { U.toast('날짜를 선택해주세요.'); return; }
       const course = (document.getElementById('record-course').value || '').trim();
-      if (!course) { U.toast('구장 이름을 입력해 주세요.'); return; }
+      if (!course) { U.toast('골프장 이름을 입력해 주세요.'); return; }
       const time = (document.getElementById('record-time') || {}).value || '';
 
       const num = (id) => { const el = document.getElementById(id); const n = el ? parseInt(el.value, 10) : NaN; return isFinite(n) ? n : null; };

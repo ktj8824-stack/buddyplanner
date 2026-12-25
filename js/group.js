@@ -473,7 +473,7 @@ const Group = {
         ${cards ? `<div class="v2-sec-title">내 단체 일정</div>${cards}` : `
         <div class="v2-card">
           <div class="v2-h2" style="margin-bottom:10px;">이렇게 써요</div>
-          <div class="v2-hint" style="margin:0; line-height:1.8;">1. 모임을 만드는 사람이 골프장·날짜·참석자 이름을 넣어요<br>2. 카톡 단톡방에 공유해요<br>3. 각자 받은 카드에서 일정을 받고 내 이름을 골라 참석을 눌러요 (로그인 없어도 돼요)<br>4. 단체 톡방에서 차 같이 탈 사람을 얘기하고, 만든 사람이 조·차를 정해요</div>
+          <div class="v2-hint" style="margin:0; line-height:1.8;">1. 모임을 만드는 사람이 골프장·날짜·참석자 이름을 넣어요<br>2. 카톡 단톡방에 공유해요<br>3. 각자 받은 카드를 열고 내 이름만 누르면 바로 참석돼요 (로그인 없어도 돼요)<br>4. 단체 톡방에서 차 같이 탈 사람을 얘기하고, 만든 사람이 조·차를 정해요</div>
         </div>`}
       </div></div>`;
   },
@@ -642,7 +642,7 @@ const Group = {
     const COURSE = /^[가-힣A-Za-z][가-힣A-Za-z0-9]*(CC|GC|cc|gc|C\.C|G\.C|컨트리클럽|골프클럽|골프장|골프리조트|골프앤리조트)$/;
     const teams = []; let cur = null; let loose = []; let courseHint = '', dateHint = '', titleHint = '';
     // 12/08 점검: 공지 첫 줄 '[12월 정기모임] 12/13(일) 레이크사이드CC' 에서 모임 이름·날짜·골프장을 먼저 읽음 (그 줄은 명단이 아니라 건너뜀)
-    const today = now instanceof Date ? now : new Date();
+    const today = (now && typeof now.getTime === 'function') ? new Date(now.getTime()) : new Date();   // 시험(다른 실행 환경의 Date)에서도 받은 날짜를 씀
     const readDate = (line) => {
       const m = /(?:^|[^\d])(1[0-2]|0?[1-9])\s*(?:\/|\.|월\s*)\s*(3[01]|[12]\d|0?[1-9])(?:\s*일)?(?![\d:])/.exec(line);
       if (!m) return '';

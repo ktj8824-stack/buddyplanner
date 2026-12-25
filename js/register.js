@@ -339,7 +339,7 @@ const Register = {
     const chevUp = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>';
     el.innerHTML = `
       <div class="v2-pagehead center">
-        <button class="v2-iconbtn" onclick="Register.editIdx=null; App.navigate('calendar')" aria-label="뒤로가기">${back}</button>
+        <button class="v2-iconbtn" onclick="Register.leave()" aria-label="뒤로가기">${back}</button>
         <h1>${isEdit ? K.label + ' 일정 수정' : this.shared ? '새 ' + K.label + ' 등록' : '새 일정 등록'}</h1>
         <span style="width:40px;"></span>
       </div>
@@ -503,6 +503,21 @@ ${this._afterHTML()}
   _previewEmpty() {
     const K = SCHED_KINDS[this.kind] || SCHED_KINDS.round;
     return this.kind === 'round' ? '골프장·티오프·출발지를 넣으면 출발 시간을 미리 계산해요' : `${K.place}·${K.start} 시간·출발지를 넣으면 출발 시간을 미리 계산해요`;
+  },
+
+  /** 12/24 실사용 점검: 뒤로 — 들어온 화면으로 돌아가고(예전엔 늘 '일정' 탭), 새 일정을 쓰던 중이면 한 번 묻기 */
+  async leave() {
+    const dirty = this.editIdx === null && !!(this.course || this.date);
+    if (dirty) {
+      const ok = await App.ask('등록을 그만할까요?', '입력한 내용은 저장되지 않아요.', { ok: '그만하기', cancel: '계속 쓰기' });
+      if (!ok) return;
+    }
+    const wasEdit = this.editIdx !== null && this.editIdx !== undefined;
+    const idx = this.editIdx;
+    this.editIdx = null;
+    if (wasEdit && State.schedules[idx]) { App.viewTimeline(idx); return; }
+    const p = App.prevScreen;
+    App.navigate(p && !['register', 'timeline', 'splash', 'login', 'onboarding'].includes(p) ? p : 'calendar');
   },
 
   /** 종류 바꾸기: 장소는 종류마다 달라서 비우고, 날짜·시간·출발지는 그대로 둠 */
@@ -1981,6 +1996,7 @@ ${this._afterHTML()}
    * 예: 시흥 → 동두천 직선 약 65km → 도로 약 94km → 약 92분 (실제 TMAP 1시간 35분)
    */
   estimateDriveMin(x1, y1, x2, y2) {
+    { const c = (typeof TmapAPI !== 'undefined' && TmapAPI._rcGet) ? TmapAPI._rcGet(x1, y1, x2, y2) : null; if (c) return c; }   // 실제로 찾아본 길 시간이 있으면 그걸로
     const lat1 = Number(y1), lng1 = Number(x1), lat2 = Number(y2), lng2 = Number(x2);
     if (![lat1, lng1, lat2, lng2].every(isFinite)) return 60;
     const R = 6371, rad = d => d * Math.PI / 180;
