@@ -894,8 +894,11 @@ const App = {
         <div class="modal-handle"></div>
         <h3 class="modal-title">${title}</h3>
         <div style="padding:0 var(--sp-4) var(--sp-4) var(--sp-4); display:flex; gap:var(--sp-2);">
-          <input type="text" id="addr-search-input" class="address-input" placeholder="정확한 주소 또는 건물명" style="flex:1; min-width:0;" onkeypress="if(event.key==='Enter') window._searchAddress()" />
-          <button class="btn btn-primary" onclick="window._searchAddress()" style="width:auto; flex-shrink:0; min-width:72px; padding:0 18px; font-size:15px; white-space:nowrap;">검색</button>
+          <div class="v2-search" style="flex:1; min-width:0;">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#475569" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="text" id="addr-search-input" placeholder="${U.esc(opts.placeholder || (/식당/.test(title) ? '식당 이름으로 검색' : /골프장/.test(title) ? '골프장 이름으로 검색' : '주소 또는 건물 이름'))}" onkeypress="if(event.key==='Enter') window._searchAddress()" />
+          </div>
+          <button onclick="window._searchAddress()" style="flex-shrink:0; height:50px; min-width:72px; padding:0 18px; border:none; border-radius:14px; background:var(--v2-navy, #0b1d45); color:#fff; font-size:15px; font-weight:800; white-space:nowrap; cursor:pointer;">검색</button>
         </div>
         <div id="addr-search-results" class="modal-list" style="flex:1; overflow-y:auto;">
           <div style="padding:var(--sp-4);text-align:center;color:var(--text-light)">검색어를 입력하고 검색 버튼을 누르세요.</div>

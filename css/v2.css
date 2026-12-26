@@ -357,6 +357,9 @@
 .v2-mk-raffle div { flex: 1; min-width: 0; }
 .v2-mk-raffle b { display: block; font-size: 1rem; font-weight: 800; color: var(--v2-ink); }
 .v2-mk-raffle small { display: block; font-size: 0.8125rem; color: var(--v2-sub); margin-top: 3px; }
+.v2-mk-raffle.on { border-color: #fbcfe8; background: #fff7fb; }
+.v2-mk-raffle .live { font-style: normal; display: inline-block; font-size: 0.6875rem; font-weight: 800; color: #fff; background: #db2777; border-radius: 6px; padding: 1px 6px; margin-right: 6px; vertical-align: 2px; }
+.v2-mk-raffle.on button { background: var(--v2-navy); border-color: var(--v2-navy); color: #fff; }
 .v2-mk-raffle button { border: 1px solid #cbd5e1; background: #fff; border-radius: 12px; height: 42px; padding: 0 14px; font-size: 0.875rem; font-weight: 800; color: var(--v2-ink); cursor: pointer; flex-shrink: 0; }
 .v2-mk-cats { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
 .v2-mk-cats::-webkit-scrollbar { display: none; }

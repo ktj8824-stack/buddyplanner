@@ -64,6 +64,23 @@ const Market = {
     this.items = this.items || this.fallback();
     this.render();
     this.load();
+    // 12/25 제안 1: 럭키드로우가 실제로 열려 있는지 조용히 확인 → 배너 문구를 맞춤
+    if (typeof Raffle !== 'undefined' && Raffle.peek) Raffle.peek().then(l => { if (l && State.screen === 'market') this.render(); });
+  },
+
+  /** 럭키드로우 배너: 진행 중이면 상품·마감, 없으면 '다음 회차 준비 중', 모르면(오프라인) 보러 가기 */
+  raffleBanner(pts) {
+    const list = (typeof Raffle !== 'undefined' && Raffle._peekedAt) ? Raffle.list : null;
+    const open = list ? list.filter(r => r.status === 'open') : null;
+    if (open && open.length) {
+      const r = open[0];
+      return `<div class="v2-mk-raffle on"><div><b><em class="live">진행 중</em>럭키드로우</b><small>${U.esc(r.title)} · ${Raffle.dday(r.ends_at)}${open.length > 1 ? ` 외 ${open.length - 1}개` : ''}</small></div>
+        <button onclick="App.navigate('raffle')">응모하기</button></div>`;
+    }
+    if (open) return `<div class="v2-mk-raffle"><div><b>다음 럭키드로우 준비 중</b><small>내 포인트 ${pts.toLocaleString()}P · 미리 모아 두세요</small></div>
+        <button onclick="App.navigate('raffle')">포인트 모으기</button></div>`;
+    return `<div class="v2-mk-raffle"><div><b>포인트 럭키드로우</b><small>내 포인트 ${pts.toLocaleString()}P · 광고 보고 모아서 응모</small></div>
+        <button onclick="App.navigate('raffle')">보러 가기</button></div>`;
   },
 
   /** 기본 목록 (서버에 상품이 없거나 연결이 안 될 때) */
@@ -151,10 +168,7 @@ const Market = {
             <div class="chips">${hint.items.map(([l, c]) => `<button onclick="${usedCats.has(c) ? `Market.setCat('${c}')` : ''}">${l}</button>`).join('')}</div>
             <div class="sub">${hint.sub}</div>
           </div>
-          <div class="v2-mk-raffle">
-            <div><b>포인트 럭키드로우</b><small>내 포인트 ${pts.toLocaleString()}P · 광고 보고 모아서 응모</small></div>
-            <button onclick="App.navigate('raffle')">응모하기</button>
-          </div>
+          ${this.raffleBanner(pts)}
           <div class="v2-mk-cats">
             ${cats.map(([k, label]) => `<button class="${this.cat === k ? 'on' : ''}" onclick="Market.setCat('${k}')">${k === 'all' ? '추천' : label}</button>`).join('')}
           </div>
