@@ -78,6 +78,7 @@
 .search-item-info { flex: 1; min-width: 0; }
 .search-item-name { font-size: 13px; font-weight: 700; color: #0f172a; }
 .search-item-name .hl { color: #007aff; font-weight: 800; }
+.search-item-cat { display: inline-block; margin-left: 6px; font-size: 10.5px; font-weight: 700; color: #475569; background: #f1f5f9; border-radius: 5px; padding: 1px 6px; vertical-align: 1px; }
 .search-item-addr { font-size: 12px; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
 
 /* ── Picker ── */

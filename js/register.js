@@ -656,11 +656,15 @@ ${this._afterHTML()}
       return; 
     }
     
+    // 12/26 제안 5: 스크린·연습장·파3은 그 종류 아이콘, 카카오가 알려 준 분류(골프연습장 등)를 이름 옆에, 종류와 맞는 곳을 먼저
+    const K = SCHED_KINDS[this.kind] || SCHED_KINDS.round;
+    const fit = { screen: /스크린|골프존|카카오\s?vx|sg골프|브라보|프렌즈/i, practice: /연습|레인지|드라이빙|아카데미/i, par3: /파3|파쓰리|par\s?3|숏코스/i }[this.kind];
+    if (fit) this.searchResults = this.searchResults.map((c, i) => [c, i]).sort((a, b) => (fit.test(b[0].place_name + ' ' + (b[0].category || '')) - fit.test(a[0].place_name + ' ' + (a[0].category || ''))) || a[1] - b[1]).map(x => x[0]);
     drop.innerHTML = this.searchResults.map(c => `
       <div class="search-item" onclick="Register.selectCourse('${U.esc(c.id)}')">
-        <div class="search-item-icon">⛳</div>
+        <div class="search-item-icon">${K.icon}</div>
         <div class="search-item-info">
-          <div class="search-item-name">${U.hlMatch(c.place_name, q)}</div>
+          <div class="search-item-name">${U.hlMatch(c.place_name, q)}${this.kind !== 'round' && c.category && c.category !== '주소' ? `<span class="search-item-cat">${U.esc(c.category)}</span>` : ''}</div>
           <div class="search-item-addr">${c.jibun_name ? '<span class="addr-k">도로명</span>' : ''}${U.esc(c.address_name)}</div>
           ${c.jibun_name ? `<div class="search-item-addr"><span class="addr-k">지번</span>${U.esc(String(c.jibun_name).replace(/^\S+\s+\S+[시군구]\s+/, ''))}</div>` : ''}
         </div>

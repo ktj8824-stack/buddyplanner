@@ -673,7 +673,7 @@ const App = {
     }
     const safeName = U.esc(targetName);
 
-    this.showModal('골프장 날씨', `
+    const wxBg = this.showModal('골프장 날씨', `
       <div style="padding: 32px 16px; text-align: center; color: var(--text-300); font-weight:600;">
         <div class="u-ico-big" style="background:none;">${U.ico('signal', 30)}</div>
         <div style="font-size:15px; color:var(--text-100); margin-bottom:4px;">${safeName}</div>
@@ -689,8 +689,9 @@ const App = {
         : Promise.resolve(null)
     ]);
 
-    const bg = U.$('#app-modal');
-    if (!bg) return;
+    // 12/26: 방금 띄운 창에 채움 (닫히는 중인 이전 창을 잡아 새 창이 '불러오는 중'에 멈추던 문제 — '다시 시도'·빨리 다시 열기)
+    const bg = wxBg;
+    if (!bg || !bg.isConnected) return;
     const list = bg.querySelector('.modal-list');
     if (!list) return;
 
@@ -722,8 +723,11 @@ const App = {
               <span style="font-size:12px; color:var(--text-400); font-weight:600;">습도</span>
               <span style="font-size:15px; color:var(--text-100); font-weight:800;">${weather.humidity}%</span>
             </div>
-          </div>` : `
-          <div class="wx-empty">날씨 정보를 불러오지 못했어요.<br>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</div>`;
+          </div>` : (forecast && forecast.hours)
+          // 12/26 제안 4: 당일 예보는 잘 받았는데 '지금 날씨'만 실패 → 큰 '연결 확인' 대신 작게 한 줄
+          ? `<div class="wx-note">지금 날씨는 잠시 못 받아왔어요. 아래 당일 예보는 정상이에요.</div>`
+          : `<div class="wx-empty">${navigator.onLine === false ? '인터넷이 끊겨 있어요.<br>연결을 확인한 뒤 다시 시도해 주세요.' : '날씨 정보를 잠시 못 받아왔어요.<br>조금 뒤 다시 시도해 주세요.'}
+              <button type="button" class="wx-retry" onclick="App.showWeather(${Number.isInteger(schedIdx) ? schedIdx : ''})">다시 시도</button></div>`;
 
     list.innerHTML = `
         <div style="padding: 16px; display:flex; flex-direction:column; align-items:center; gap:16px;">
@@ -731,7 +735,7 @@ const App = {
             <span style="display:flex;">${U.ico('pin', 14)}</span> <span>${safeName}</span>
           </div>
           ${currentHTML}
-          ${roundSched ? this.roundForecastHTML(roundSched, forecast) : ''}
+          ${roundSched && !(!weather && Billing.hasPro() && !(forecast && (forecast.hours || forecast.tooFar))) ? this.roundForecastHTML(roundSched, forecast) : ''}
           <button class="btn btn-primary" style="width:100%; margin-top:8px;" onclick="App.closeModal()">확인</button>
         </div>
       `;
