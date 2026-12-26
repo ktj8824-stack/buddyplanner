@@ -581,6 +581,7 @@ ${this._afterHTML()}
   },
 
   updateProgress() {
+    this._prefetchRestRoute();
     this._syncDT();
     { const ml = U.$('#r-meal-label'); if (ml) ml.textContent = this._mealLabel(); }
     // '라운딩 끝나고' 미리보기: 티오프·뒤풀이가 바뀌면 바로 다시 계산 (뒤풀이를 켜고 끄면 '뒤풀이 장소에서' 선택지도 바뀜)
@@ -742,7 +743,7 @@ ${this._afterHTML()}
     const mp = this.hasMeetingPoint && this.meetingPointObj && this.meetingPointObj.lat ? this.meetingPointObj : null;
     const ch = mp ? this._estChain(mp) : { min: 0, last: null };
     const from = ch.last || st, lead = mp ? this.estimateDriveMin(st.lng, st.lat, mp.lng, mp.lat) + this.pickupWait + ch.min : 0;
-    const travel = meal ? lead + this.estimateDriveMin(from.lng, from.lat, this.mealRestaurant.lng, this.mealRestaurant.lat) + this.mealDuration + (this.mealRestaurant.distMin || 15)
+    const travel = meal ? lead + this.estimateDriveMin(from.lng, from.lat, this.mealRestaurant.lng, this.mealRestaurant.lat) + this.mealDuration + this._restToGolf()
       : lead + this.estimateDriveMin(from.lng, from.lat, this.course.lng, this.course.lat);
     const f = x => { x = ((x % 1440) + 1440) % 1440; return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
     const arr = tee - manner, dep = arr - travel, prep = dep - this.prep;
@@ -1594,13 +1595,42 @@ ${this._afterHTML()}
   /** 만나는 시간 글자: '오전'은 작게 붙여 좁은 칸에서도 안 잘리게 (12/04) */
   _meetTxt(v) { if (!/^\d\d:\d\d$/.test(v || '')) return '자동'; const [h, m] = v.split(':').map(Number); return `<small>${h < 12 ? '오전' : '오후'}</small>${h % 12 || 12}:${String(m).padStart(2, '0')}`; },
   _setMeetTxt(sel, v) { const b = U.$(sel); if (b) { b.innerHTML = this._meetTxt(v); b.classList.toggle('is-empty', !/^\d\d:\d\d$/.test(v || '')); } },
-  /** 식당 → 골프장 (저장 때 길찾기로 구한 값, 없으면 거리로 어림) */
+  /** 식당 → 골프장: 저장할 때와 같은 순서 — 실제로 찾아 둔 길 시간(미리 찾기) → 거리로 어림 → 식당 정보의 거리 → 15분
+   *  12/26 실사용 점검 제안 8: 예전엔 식당 정보의 어림 거리(distMin)를 먼저 써서, 저장 뒤 타임라인과 만나는 시간이 몇 분씩 달랐음 */
   _restToGolf() {
     const R = this.mealRestaurant, C = this.course;
     if (!R) return 15;
-    if (R.distMin) return R.distMin;
-    const e = R.lat && C && C.lat ? this.estimateDriveMin(R.lng, R.lat, C.lng, C.lat) : 0;
-    return e > 0 ? e : 15;
+    const near = C && Math.abs(Number(R.lat) - Number(C.lat)) < 1e-6 && Math.abs(Number(R.lng) - Number(C.lng)) < 1e-6;
+    if (R.lat && C && C.lat && !near) { const e = this.estimateDriveMin(R.lng, R.lat, C.lng, C.lat); if (e > 0) return e; }
+    return R.distMin || 15;
+  },
+  /** 길을 미리 찾아 둠 (12/26 제안 8) → 등록 화면의 만나는 시간(자동)·'미리 계산한 일정'이 저장 뒤 타임라인과 같아짐
+   *  ① 식당 → 골프장  ② 출발지 → 첫 장소(픽업 없이 바로 갈 때): 저장할 때와 같은 '도착 시각 기준 예측 길찾기' */
+  _prefetchRestRoute() {
+    if (typeof TmapAPI === 'undefined' || !TmapAPI.getRouteTime || !TmapAPI._rcKey) return;
+    const C = this.course; if (!(C && C.lat)) return;
+    this._rrTried = this._rrTried || {};
+    const R = this.hasMeal && this.mealRestaurant && this.mealRestaurant.lat ? this.mealRestaurant : null;
+    const same = (a, b) => Math.abs(Number(a.lat) - Number(b.lat)) < 1e-6 && Math.abs(Number(a.lng) - Number(b.lng)) < 1e-6;
+    const go = (k, run) => { if (this._rrTried[k]) return; this._rrTried[k] = 1; run().then(m => { if (m > 0 && State.screen === 'register') this.updateProgress(); }).catch(() => { }); };
+    if (R && !same(R, C) && !TmapAPI._rcGet(R.lng, R.lat, C.lng, C.lat, 30 * 60000))
+      go('rg|' + TmapAPI._rcKey(R.lng, R.lat, C.lng, C.lat), () => TmapAPI.getRouteTime(R.lng, R.lat, C.lng, C.lat));
+    const st = this._startObj ? this._startObj() : null;
+    if (!(st && st.lat) || this.hasMeetingPoint || !this.date || this.timeH == null) return;
+    const d = new Date(this.date); d.setHours(this.timeH, this.timeM || 0, 0, 0);
+    const manner = this.kind !== 'round' ? SCHED_KINDS[this.kind].early : R ? 30 : 40;
+    let to = C, arr = new Date(d.getTime() - manner * 60000);
+    if (R) {
+      const rg = same(R, C) ? (R.distMin || 15) : TmapAPI._rcGet(R.lng, R.lat, C.lng, C.lat, 30 * 60000);
+      if (!rg) return;   // 식당 → 골프장을 먼저 알아야 식당 도착 시각이 정해짐
+      to = R; arr = new Date(arr.getTime() - rg * 60000 - this.mealDuration * 60000);
+      if (/^\d\d:\d\d$/.test(this.mealMeetTime || '')) { const [a, b] = this.mealMeetTime.split(':').map(Number); const t = new Date(d); t.setHours(a, b, 0, 0); if (t > d) t.setDate(t.getDate() - 1); arr = t; }
+    }
+    if (isNaN(arr.getTime())) return;
+    const k = 'st|' + TmapAPI._rcKey(st.lng, st.lat, to.lng, to.lat) + '|' + arr.toISOString();
+    if (this._rrTried[k]) return;
+    clearTimeout(this._rrTimer);   // 시간을 여러 번 바꾸는 동안에는 기다렸다가 마지막 값으로 한 번만
+    this._rrTimer = setTimeout(() => go(k, () => TmapAPI.getPredictiveRouteTime(st.lng, st.lat, to.lng, to.lat, arr.toISOString(), 'W02').then(m => m || TmapAPI.getRouteTime(st.lng, st.lat, to.lng, to.lat))), 700);
   },
   /** 만나는 시간을 안 정했을 때 자동 시각: 티오프 30분 전 골프장 도착 - 식당→골프장 - 식사 시간 (타임라인 계산과 같게, 12/04) */
   _autoMealMeet() {
@@ -2075,7 +2105,8 @@ ${this._afterHTML()}
         const R = this.mealRestaurant, C = this.course;
         const near = R && C && Math.abs(Number(R.lat) - Number(C.lat)) < 1e-6 && Math.abs(Number(R.lng) - Number(C.lng)) < 1e-6;
         if (R && C && R.lat && C.lat && !near) {
-          try { restTravelDur = await TmapAPI.getRouteTime(R.lng, R.lat, C.lng, C.lat); } catch (e) { restTravelDur = null; }
+          // 30분 안에 미리 찾아 둔 길이면 그 값 그대로 (등록 화면에 보여 준 만나는 시간과 같게)
+          try { restTravelDur = TmapAPI._rcGet(R.lng, R.lat, C.lng, C.lat, 30 * 60000) || await TmapAPI.getRouteTime(R.lng, R.lat, C.lng, C.lat); } catch (e) { restTravelDur = null; }
           if (!restTravelDur) { estimated = true; restTravelDur = this.estimateDriveMin(R.lng, R.lat, C.lng, C.lat); }
         }
         if (!restTravelDur) restTravelDur = R.distMin || 15;

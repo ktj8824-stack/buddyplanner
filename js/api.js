@@ -120,8 +120,8 @@ const TmapAPI = {
   /* 12/24 실사용 점검: 실제 길 시간을 기억 → 일정 수정 화면의 '미리 계산한 일정'이 저장된 타임라인과 같게
      (예전엔 수정 화면만 직선거리 어림값이라 출발 09:37 ↔ 타임라인 09:48처럼 달랐음) */
   _rcKey(sx, sy, ex, ey) { const r = v => Number(v).toFixed(3); return [r(sx), r(sy), r(ex), r(ey)].join(','); },
-  _rcGet(sx, sy, ex, ey) {
-    try { const m = JSON.parse(localStorage.getItem('bp_route_cache') || '{}'); const v = m[this._rcKey(sx, sy, ex, ey)]; return v && Date.now() - v.t < 14 * 864e5 ? v.min : null; } catch (e) { return null; }
+  _rcGet(sx, sy, ex, ey, maxAge = 14 * 864e5) {
+    try { const m = JSON.parse(localStorage.getItem('bp_route_cache') || '{}'); const v = m[this._rcKey(sx, sy, ex, ey)]; return v && Date.now() - v.t < maxAge ? v.min : null; } catch (e) { return null; }
   },
   _rcPut(sx, sy, ex, ey, min) {
     if (!(min > 0)) return min;
