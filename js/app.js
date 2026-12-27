@@ -171,14 +171,21 @@ const App = {
       if (q('#ha-sheet-bg') && typeof HomeAdd !== 'undefined') { HomeAdd.closeSheet(); return; }
       if (q('.v2-sc-overlay') && typeof Record !== 'undefined') { Record.closeRecordForm(); return; }
       if (q('#app-modal.open')) { this.closeModal(); return; }
-      const ov = [...document.querySelectorAll('.modal-overlay, .modal-bg')].filter(e => e.offsetParent || getComputedStyle(e).position === 'fixed').pop();
+      const ov = [...document.querySelectorAll('.modal-overlay, .modal-bg')].filter(e => !e.dataset.closing && (e.offsetParent || getComputedStyle(e).position === 'fixed')).pop();   // 닫히는 중인 창은 건너뜀
       if (ov) { ov.remove(); return; }
     } catch (e) { }
     const s = State.screen;
     if (['home', 'login', 'onboarding', 'splash'].includes(s)) { if (P.App && P.App.minimizeApp) P.App.minimizeApp().catch(() => { }); return; }
     if (s === 'register' && typeof Register !== 'undefined') { Register.leave(); return; }
+    if (s === 'group' && typeof Club !== 'undefined' && Group.view === 'club') { Club.back(); return; }
     if (s === 'group' && typeof Group !== 'undefined' && Group.view !== 'list') { Group.openList(); return; }
-    if (s === 'timeline') { const p = this.prevScreen; this.navigate(p && !['register', 'timeline', 'splash', 'login', 'onboarding'].includes(p) ? p : 'calendar'); return; }
+    if (s === 'timeline') {
+      const p = this.prevScreen;
+      // 단체 일정에서 '내 일정에 등록'으로 만든 일정이면 그 단체 화면으로 (12/26 단체 점검)
+      const cur = State.schedules && State.schedules[State.currentScheduleIdx];
+      if (p === 'register' && cur && cur.groupCode && typeof Group !== 'undefined' && Group.openCode(cur.groupCode)) return;
+      this.navigate(p && !['register', 'timeline', 'splash', 'login', 'onboarding'].includes(p) ? p : 'calendar'); return;
+    }
     if (s === 'upgrade' || s === 'restaurant') { const p = this.prevScreen; this.navigate(p && p !== s && !['register', 'splash', 'login', 'onboarding'].includes(p) ? p : 'home'); return; }
     this.navigate('home');
   },

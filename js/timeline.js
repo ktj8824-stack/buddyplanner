@@ -156,7 +156,7 @@ const Timeline = {
     const dd = new Date(d); dd.setHours(0, 0, 0, 0);
     const diff = Math.round((dd - today) / 864e5);
     const region = s.course.region || (s.course.addr ? Register.regionOf(s.course.addr) : '');
-    const locked = this.groupAlarmLocked(s);   // 단체 일정 + 로그인 안 함 → 알람 대신 로그인 안내
+    const locked = !s.groupCancelled && this.groupAlarmLocked(s);   // 단체 일정 + 로그인 안 함 → 알람 대신 로그인 안내 (취소된 모임은 제외)
     const on = !s.alarmOff && !locked;
     const teeI = steps.findIndex(x => x.tee);
     const prevDay = (t, i) => (i < teeI && State.tlPrevDay(s, t)) ? '<small>전날</small>' : '';
@@ -196,6 +196,7 @@ const Timeline = {
               ${locked ? `<button class="v2-btn-line sm" onclick="App.navigate('login')">로그인</button>` : `<button id="tl-alarm-btn" class="v2-switch${on ? ' on alarm-on' : ''}" role="switch" aria-checked="${on}" aria-label="알람" onclick="Timeline.toggleAlarm()"></button>`}
             </div>
           </div>
+          ${s.groupCancelled ? `<div class="tl-cancelled"><b>🚫 취소된 모임이에요</b><span>모임을 만든 사람이 취소했어요. 이 일정 알람은 꺼 두었어요.</span><button onclick="Calendar.deleteSchedule(${idx})">이 일정 지우기</button></div>` : ''}
           ${s.groupCode ? `<div class="tl-group-link" onclick="Group.openCode(${U.jsq(s.groupCode)})">👥 단체 일정 · 우리 조 보기 <span>›</span></div>` : ''}
           <div id="tl-now-card"></div>
           <div class="v2-route-title">${diff <= 0 && diff > -1 ? '오늘의 동선' : '그날의 동선'}</div>
@@ -268,6 +269,7 @@ const Timeline = {
     // 지금 할 일: 오늘 다음 출발 단계 / 다른 날은 첫 출발 단계
     const card = U.$('#tl-now-card');
     if (!card) return;
+    if (s.groupCancelled) { card.innerHTML = ''; return; }   // 취소된 단체 모임: '○일 후 출발' 카드 안 보임
     let target = -1;
     if (isToday) target = steps.findIndex((st, i) => i >= Math.max(nowIdx, 0) && st.depart && st.state !== 'done');
     else if (tFirst > now) target = steps.findIndex(st => st.depart);
@@ -936,6 +938,8 @@ const Timeline = {
         }
       }
     });
+    // 내가 만든 모임: 참석 확인 보낼 때(3주 전)·골프장 연락하는 날 아침 9시 안내
+    try { if (typeof Club !== 'undefined') Club.reminders(now).forEach(r => { N.setReminder(r.t, r.title, r.body); next.push(r.t); }); } catch (e) {}
     try { localStorage.setItem(KEY, JSON.stringify(next)); } catch (e) {}
   },
 

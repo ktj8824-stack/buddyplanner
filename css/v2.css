@@ -1038,3 +1038,10 @@ body.has-admob.ad-visible .v2-cm-fab { bottom: calc(var(--admob-h, 123px) + var(
 .ob2-sub { font-size: 0.875rem; font-weight: 700; color: #475569; margin: 0 0 8px; }
 .ob2 .v2-opts + .ob2-sub { margin-top: 14px; }
 .ob2-foot { background: var(--v2-bg); padding-top: 8px; }
+
+/* 12/26 단체 점검: 취소된 단체 모임 표시 */
+.tl-cancelled { background: #fef2f2; border: 1px solid #fecaca; border-radius: var(--v2-r); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.tl-cancelled b { color: #b91c1c; font-size: 1rem; font-weight: 800; }
+.tl-cancelled span { color: #7f1d1d; font-size: 0.875rem; line-height: 1.5; }
+.tl-cancelled button { align-self: flex-start; margin-top: 6px; height: 36px; padding: 0 14px; border: 1px solid #fca5a5; background: #fff; color: #b91c1c; border-radius: 10px; font-size: 0.875rem; font-weight: 800; cursor: pointer; }
+.gm-done.off { background: #fef2f2; color: #b91c1c; }

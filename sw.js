@@ -1,4 +1,4 @@
-const CACHE_NAME = 'buddyplanner-v321-cache';
+const CACHE_NAME = 'buddyplanner-v322-cache';
 const ASSETS = [
   './',
   './index.html',
@@ -30,6 +30,7 @@ const ASSETS = [
   './css/admin.css',
   './css/ai.css',
   './css/group.css',
+  './css/club.css',
   './js/config.js',
   './js/data.js',
   './js/api.js',
@@ -61,6 +62,7 @@ const ASSETS = [
   './js/voice-stt.js',
   './js/ai.js',
   './js/group.js',
+  './js/club.js',
   './js/carauto.js',
   './js/autonav.js',
   './js/app.js'

@@ -27,7 +27,7 @@ const Calendar = {
     }
   },
 
-  _groups(y, m, d) { return (typeof Group !== 'undefined' && Group.groupsOn) ? Group.groupsOn(y, m, d) : []; },
+  _groups(y, m, d) { return (typeof Group !== 'undefined' && Group.groupsOn) ? Group.groupsOn(y, m, d).filter(x => !x.cancelled) : []; },
 
   render() {
     const el = U.$('#screen-calendar');
@@ -122,7 +122,7 @@ const Calendar = {
         <div class="v2-card v2-grpcard" onclick="Group.openCode(${U.jsq(g.code)})">
           <div class="v2-rcard-top">
             <b>${U.esc(g.title || '단체 라운딩')}</b>
-            <span class="v2-pill grp">단체 · ${g.i_am_owner ? '총무' : '참석'}</span>
+            <span class="v2-pill grp">단체${g.i_am_owner ? ' · 내가 만든 모임' : g.my_status === 'wait' ? ' · 대기 중' : ' · 참석'}</span>
           </div>
           <div class="v2-hint" style="margin-top:6px;">⛳ ${U.esc(g.course_name || '')}${g.tee_off ? ' · 티오프 ' + U.esc(g.tee_off) : ''}</div>
           <div class="v2-rcard-foot"><span class="st">참석 ${g.yes_count || 0}/${g.total || 0}</span><span class="v2-link">단체 일정 보기</span></div>
