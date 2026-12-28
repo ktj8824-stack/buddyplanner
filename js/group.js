@@ -165,6 +165,8 @@ const Group = {
   },
   _el() { return U.$('#screen-group'); },
   _member(id) { return this.ev && this.ev.members.find(m => m.id === id); },
+  /** 그 차에 타는 사람 — 불참으로 바꾼 사람은 빼요 (12/22: 불참한 사람을 태우러 새벽에 수원역까지 들르던 것) */
+  _ridersOf(id) { return ((this.ev && this.ev.members) || []).filter(x => x.car_driver_id === id && x.status !== 'no'); },
   _avatar(name) {
     const colors = ['#fde68a', '#bfdbfe', '#bbf7d0', '#fecaca', '#ddd6fe', '#fed7aa', '#a5f3fc', '#fbcfe8'];
     let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -173,7 +175,7 @@ const Group = {
   _moveText(m) {
     if (m.status === 'no') return '이번엔 불참';
     if (m.transport === 'self') {
-      const riders = this.ev.members.filter(x => x.car_driver_id === m.id).map(x => x.name);
+      const riders = this._ridersOf(m.id).map(x => x.name);
       return `🚗 직접 운전${riders.length ? ` · ${riders.map(U.esc).join(', ')} 태움` : ''}`;
     }
     if (m.transport === 'ride') {
@@ -363,6 +365,12 @@ const Group = {
         ]) : ''}
       </div>`;
   },
+  /** 내 일정 알람이 실제로 울리는지 (단체 링크로 받은 일정은 로그인 전엔 잠김) */
+  _alarmOnFor(sc) {
+    if (!sc || sc.alarmOff) return false;
+    try { if (typeof Timeline !== 'undefined' && Timeline.groupAlarmLocked && Timeline.groupAlarmLocked(sc)) return false; } catch (e) { }
+    return true;
+  },
   /** 서버에 참석/불참 알리기 (조용히) */
   async _respondQuiet(me, status) {
     const note = U.$('#gp-ridenote');
@@ -378,6 +386,8 @@ const Group = {
   },
   async setMove2(t) {
     const me = this._member(this.pickId); if (!me) return;
+    // 12/22: 다시 그리기 전에 적은 '탈 곳'을 먼저 받아 둠 (전에는 다시 그리면서 '수원역'이 지워지고 빈 값이 서버로 감)
+    const note = U.$('#gp-ridenote'); if (note) me.ride_note = String(note.value || '').trim();
     me.transport = t; this.render();
     try { await this._respondQuiet(me, 'yes'); } catch (err) { U.toast('저장하지 못했어요. 인터넷 연결을 확인해 주세요.'); }
   },
@@ -1122,7 +1132,7 @@ const Group = {
     // 차량
     const drivers = e.members.filter(m => m.transport === 'self' && m.status !== 'no');
     const cars = drivers.map(d => {
-      const riders = e.members.filter(x => x.car_driver_id === d.id);
+      const riders = this._ridersOf(d.id);
       return `<div class="gp-car-row"><b>🚗 ${U.esc(d.name)} 차</b><span>${riders.length ? riders.map(r => U.esc(r.name) + (r.ride_note ? `(${U.esc(r.ride_note)})` : '')).join(', ') : '혼자'}</span></div>`;
     }).join('');
     const needRide = e.members.filter(m => m.transport === 'ride' && !m.car_driver_id && m.status !== 'no');
@@ -1185,7 +1195,7 @@ const Group = {
     }).join('');
     const unassigned = (teams[0] || []).filter(m => m.status !== 'no');
     const carRows = drivers.map(d => {
-      const riders = e.members.filter(x => x.car_driver_id === d.id);
+      const riders = this._ridersOf(d.id);
       return `<div class="v2-gp-car"><span>${U.esc(d.name)} 차${riders.length ? ` · ${riders.map(r => U.esc(r.name)).join(', ')}` : ''}</span><b class="${riders.length ? '' : 'ok'}">${riders.length ? `${riders.length}명 탑승` : '혼자 가요'}</b></div>`;
     }).join('');
 
@@ -1256,10 +1266,12 @@ const Group = {
   _noticesHTML(e, me) {
     let html = '';
     // 1) 총무가 바꾼 것 (참석자만, 처음 볼 때는 저장만)
-    if (!e.i_am_owner) {
+    // 12/22: 이름을 고르기 전 모습(조·차 없음)은 저장하지 않음 — 처음 이름을 고르면 '티오프 08:10 → 08:17 바뀌었어요'가 뜨고, 나중에 차를 정해 줘도 알림이 안 뜨던 것
+    if (!e.i_am_owner && me) {
       const all = this._store('bp_ge_seen');
       const now = this._snapshot(e, me);
-      const was = all[this.code];
+      let was = all[this.code];
+      if (was && was.team === null) was = null;   // 이름 고르기 전에 저장된 예전 기록은 새로 시작
       if (!was) { all[this.code] = now; this._save('bp_ge_seen', all); }
       else {
         const L = [];
