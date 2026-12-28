@@ -227,7 +227,7 @@ const Home = {
       const ymdOf = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
       const mine = new Set((State.schedules || []).map(x => x && x.groupCode).filter(Boolean));
       const list = (typeof Group !== 'undefined' && Group.cachedList) ? Group.cachedList() : [];
-      grp = list.filter(x => x && x.code && x.round_date && x.round_date >= ymdOf(today) && !mine.has(x.code) && x.my_status !== 'no' && !(Group.isCancelled && Group.isCancelled(x.code)))   // 불참으로 답한 단체 라운딩은 안내하지 않음
+      grp = list.filter(x => x && x.code && x.round_date && x.round_date >= ymdOf(today) && !mine.has(x.code) && x.my_status !== 'no' && x.my_status !== 'wait' && !x.cancelled && !(Group.isCancelled && Group.isCancelled(x.code)))   // 불참으로 답한 단체 라운딩은 안내하지 않음
         .sort((x, y) => String(x.round_date).localeCompare(String(y.round_date)) || String(x.tee_off || '').localeCompare(String(y.tee_off || '')))[0] || null;
       // 같은 날이거나 더 이른 내 일정이 있으면 내 일정이 먼저
       if (grp && upcoming.length && ymdOf(new Date(upcoming[0].date)) <= grp.round_date) grp = null;
@@ -236,7 +236,7 @@ const Home = {
       const gd = new Date(grp.round_date + 'T00:00:00');
       const gDiff = Math.round((gd - today) / 864e5);
       subTag = `${U.esc(grp.course_name || grp.title || '단체 라운딩')} · ${gDiff <= 0 ? 'D-Day' : 'D-' + gDiff} · 단체`;
-      mainHeading = `${gd.getDate()}일 단체 라운딩<br>일정 등록하세요`;
+      mainHeading = `${gd.getMonth() === today.getMonth() ? '' : (gd.getMonth() + 1) + '월 '}${gd.getDate()}일 단체 라운딩<br>일정 등록하세요`;
       btnText = '단체 라운딩 등록';
       btnAction = `Group.openCode(${U.jsq(grp.code)})`;
       dep = '--:--'; arr = '--:--'; tee = '--:--'; etaHtml = ''; pick = '';
@@ -275,7 +275,7 @@ const Home = {
     if (cxList.length) {
       const c = cxList[0], ci = State.schedules.indexOf(c);
       cxHtml = `<div class="v2-alarm-box off home-cx" id="home-cx">
-          <div><b>🚫 ${U.esc(U.fmtDateShort(new Date(c.date)))} ${U.esc((c.course && c.course.name) || '단체')} 모임이 취소됐어요</b><small>총무가 취소했어요 · 이 모임 알람은 꺼 두었어요</small></div>
+          <div><b>🚫 ${U.esc(U.fmtDateShort(new Date(c.date)))} ${U.esc((c.course && c.course.name) || '단체')} 모임이 취소됐어요</b><small>모임을 만든 사람이 취소했어요 · 이 모임 알람은 꺼 두었어요</small></div>
           <button class="v2-btn-line sm" onclick="Home.seenCancel(${ci})">확인</button>
         </div>`;
     }
@@ -375,7 +375,7 @@ const Home = {
         ${heroHtml}
         <div class="home-glounge-sheet v2-home-sheet">
         <div class="v2-home-body">
-          ${cxHtml}${rainHtml}${lockHtml}
+          ${cxHtml}${rainHtml}${lockHtml}${typeof Club !== 'undefined' && Group.signedIn() ? Club.todoHTML() : ''}
           <div class="v2-new-pair">
             <div class="v2-new-card" onclick="App.navigate('register')">
               <div class="v2-new-ico img"><img src="img/icons/register.png?v=1" alt=""></div>
@@ -383,7 +383,7 @@ const Home = {
             </div>
             <div class="v2-new-card" onclick="Group.openList()">
               <div class="v2-new-ico img" style="background:#fef9c3"><img src="img/icons/group.png?v=1" alt=""></div>
-              <div class="v2-new-txt"><b>단체 등록<i class="pro-tag inline">PRO</i></b><small>링크로 한 번에 공유</small></div>
+              <div class="v2-new-txt"><b>단체 등록<i class="pro-tag inline">PRO</i></b><small>${typeof Club !== 'undefined' && Club.on() ? '모임 · 연단체 관리' : '링크로 한 번에 공유'}</small></div>
             </div>
           </div>
           <div class="v2-card">

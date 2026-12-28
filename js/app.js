@@ -66,6 +66,8 @@ const App = {
     // Capacitor Native DeepLink Event Listener
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
       try {
+        // 12/24 실사용 점검: 안드로이드 '뒤로' 버튼(제스처)을 누르면 어느 화면에서든 앱이 바로 꺼지던 문제 → 창 닫기·이전 화면으로
+        window.Capacitor.Plugins.App.addListener('backButton', () => App.handleBack());
         window.Capacitor.Plugins.App.addListener('appUrlOpen', (data) => {
           if (data && data.url) {
             console.log('🔗 DeepLink appUrlOpen triggered:', data.url);
@@ -157,6 +159,35 @@ const App = {
     try {
       if (office) State.userAddresses.office = office.startsWith('{') ? JSON.parse(office) : { name: office, lat: 0, lng: 0 };
     } catch(e) { State.userAddresses.office = { name: office, lat: 0, lng: 0 }; }
+  },
+
+  /** 안드로이드 뒤로 버튼: ① 떠 있는 창 닫기 ② 이전 화면 ③ 홈이면 앱을 뒤로 보냄(끄지 않음) */
+  handleBack() {
+    const P = (window.Capacitor && window.Capacitor.Plugins) || {};
+    const q = s => document.querySelector(s);
+    try {
+      if (q('#an-guide') && typeof AutoNav !== 'undefined') { AutoNav.closeGuide(); return; }
+      if (q('#an-bg') && typeof AutoNav !== 'undefined') { AutoNav.cancel(); return; }
+      if (q('#ha-sheet-bg') && typeof HomeAdd !== 'undefined') { HomeAdd.closeSheet(); return; }
+      if (q('.v2-sc-overlay') && typeof Record !== 'undefined') { Record.closeRecordForm(); return; }
+      if (q('#app-modal.open')) { this.closeModal(); return; }
+      const ov = [...document.querySelectorAll('.modal-overlay, .modal-bg')].filter(e => !e.dataset.closing && (e.offsetParent || getComputedStyle(e).position === 'fixed')).pop();   // 닫히는 중인 창은 건너뜀
+      if (ov) { ov.remove(); return; }
+    } catch (e) { }
+    const s = State.screen;
+    if (['home', 'login', 'onboarding', 'splash'].includes(s)) { if (P.App && P.App.minimizeApp) P.App.minimizeApp().catch(() => { }); return; }
+    if (s === 'register' && typeof Register !== 'undefined') { Register.leave(); return; }
+    if (s === 'group' && typeof Club !== 'undefined' && Group.view === 'club') { Club.back(); return; }
+    if (s === 'group' && typeof Group !== 'undefined' && Group.view !== 'list') { Group.openList(); return; }
+    if (s === 'timeline') {
+      const p = this.prevScreen;
+      // 단체 일정에서 '내 일정에 등록'으로 만든 일정이면 그 단체 화면으로 (12/26 단체 점검)
+      const cur = State.schedules && State.schedules[State.currentScheduleIdx];
+      if (p === 'register' && cur && cur.groupCode && typeof Group !== 'undefined' && Group.openCode(cur.groupCode)) return;
+      this.navigate(p && !['register', 'timeline', 'splash', 'login', 'onboarding'].includes(p) ? p : 'calendar'); return;
+    }
+    if (s === 'upgrade' || s === 'restaurant') { const p = this.prevScreen; this.navigate(p && p !== s && !['register', 'splash', 'login', 'onboarding'].includes(p) ? p : 'home'); return; }
+    this.navigate('home');
   },
 
   navigate(name) {
@@ -649,7 +680,7 @@ const App = {
     }
     const safeName = U.esc(targetName);
 
-    this.showModal('골프장 날씨', `
+    const wxBg = this.showModal('골프장 날씨', `
       <div style="padding: 32px 16px; text-align: center; color: var(--text-300); font-weight:600;">
         <div class="u-ico-big" style="background:none;">${U.ico('signal', 30)}</div>
         <div style="font-size:15px; color:var(--text-100); margin-bottom:4px;">${safeName}</div>
@@ -665,8 +696,9 @@ const App = {
         : Promise.resolve(null)
     ]);
 
-    const bg = U.$('#app-modal');
-    if (!bg) return;
+    // 12/26: 방금 띄운 창에 채움 (닫히는 중인 이전 창을 잡아 새 창이 '불러오는 중'에 멈추던 문제 — '다시 시도'·빨리 다시 열기)
+    const bg = wxBg;
+    if (!bg || !bg.isConnected) return;
     const list = bg.querySelector('.modal-list');
     if (!list) return;
 
@@ -698,8 +730,11 @@ const App = {
               <span style="font-size:12px; color:var(--text-400); font-weight:600;">습도</span>
               <span style="font-size:15px; color:var(--text-100); font-weight:800;">${weather.humidity}%</span>
             </div>
-          </div>` : `
-          <div class="wx-empty">날씨 정보를 불러오지 못했어요.<br>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</div>`;
+          </div>` : (forecast && forecast.hours)
+          // 12/26 제안 4: 당일 예보는 잘 받았는데 '지금 날씨'만 실패 → 큰 '연결 확인' 대신 작게 한 줄
+          ? `<div class="wx-note">지금 날씨는 잠시 못 받아왔어요. 아래 당일 예보는 정상이에요.</div>`
+          : `<div class="wx-empty">${navigator.onLine === false ? '인터넷이 끊겨 있어요.<br>연결을 확인한 뒤 다시 시도해 주세요.' : '날씨 정보를 잠시 못 받아왔어요.<br>조금 뒤 다시 시도해 주세요.'}
+              <button type="button" class="wx-retry" onclick="App.showWeather(${Number.isInteger(schedIdx) ? schedIdx : ''})">다시 시도</button></div>`;
 
     list.innerHTML = `
         <div style="padding: 16px; display:flex; flex-direction:column; align-items:center; gap:16px;">
@@ -707,7 +742,7 @@ const App = {
             <span style="display:flex;">${U.ico('pin', 14)}</span> <span>${safeName}</span>
           </div>
           ${currentHTML}
-          ${roundSched ? this.roundForecastHTML(roundSched, forecast) : ''}
+          ${roundSched && !(!weather && Billing.hasPro() && !(forecast && (forecast.hours || forecast.tooFar))) ? this.roundForecastHTML(roundSched, forecast) : ''}
           <button class="btn btn-primary" style="width:100%; margin-top:8px;" onclick="App.closeModal()">확인</button>
         </div>
       `;
@@ -870,8 +905,11 @@ const App = {
         <div class="modal-handle"></div>
         <h3 class="modal-title">${title}</h3>
         <div style="padding:0 var(--sp-4) var(--sp-4) var(--sp-4); display:flex; gap:var(--sp-2);">
-          <input type="text" id="addr-search-input" class="address-input" placeholder="정확한 주소 또는 건물명" style="flex:1; min-width:0;" onkeypress="if(event.key==='Enter') window._searchAddress()" />
-          <button class="btn btn-primary" onclick="window._searchAddress()" style="width:auto; flex-shrink:0; min-width:72px; padding:0 18px; font-size:15px; white-space:nowrap;">검색</button>
+          <div class="v2-search" style="flex:1; min-width:0;">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#475569" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="text" id="addr-search-input" placeholder="${U.esc(opts.placeholder || (/식당/.test(title) ? '식당 이름으로 검색' : /골프장/.test(title) ? '골프장 이름으로 검색' : '주소 또는 건물 이름'))}" onkeypress="if(event.key==='Enter') window._searchAddress()" />
+          </div>
+          <button onclick="window._searchAddress()" style="flex-shrink:0; height:50px; min-width:72px; padding:0 18px; border:none; border-radius:14px; background:var(--v2-navy, #0b1d45); color:#fff; font-size:15px; font-weight:800; white-space:nowrap; cursor:pointer;">검색</button>
         </div>
         <div id="addr-search-results" class="modal-list" style="flex:1; overflow-y:auto;">
           <div style="padding:var(--sp-4);text-align:center;color:var(--text-light)">검색어를 입력하고 검색 버튼을 누르세요.</div>

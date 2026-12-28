@@ -6,6 +6,7 @@
 // 총무가 고친 뒤에만 조편성표에 넣음.
 //  - 로그인한 사람만 · 1인 하루 20장 (ai_usage 'import')
 //  - 사진은 저장하지 않음
+//  - kind 'notice'(2026-12-26): 골프장 연단체 안내문 → 골프장·매달 며칠·기간·첫 티업·팀 수
 // 비밀값: ANTHROPIC_API_KEY (ai-chat 과 같은 키)
 // =====================================================================
 
@@ -77,6 +78,40 @@ const TOOL = {
   },
 };
 
+const NOTICE_PROMPT = `이 사진은 한국 골프장의 연단체(매달 정해진 날에 하는 단체 라운딩) 안내문이나 계약서입니다.
+사진에 적힌 내용만 읽어서 read_notice 도구로 돌려주세요. 적혀 있지 않거나 확실하지 않은 칸은 빼세요. 지어내지 마세요.
+- course: 골프장 이름
+- nth: 매달 몇째 주인지 1~4, wd: 요일 (일요일 0 ~ 토요일 6)
+- from, to: 운영 기간의 시작 달과 끝 달 (1~12)
+- tee: 첫 팀의 티업 시각 "07:00" 형식 (24시간)
+- teams: 팀 수`;
+
+const NOTICE_TOOL = {
+  name: 'read_notice',
+  description: '골프장 연단체 안내문에서 읽은 내용',
+  input_schema: {
+    type: 'object',
+    properties: {
+      course: { type: 'string' }, nth: { type: 'integer' }, wd: { type: 'integer' },
+      from: { type: 'integer' }, to: { type: 'integer' }, tee: { type: 'string' }, teams: { type: 'integer' },
+    },
+  },
+};
+
+/** 안내문 결과 정리: 범위를 벗어난 값은 버림 */
+export function cleanNotice(input: Json) {
+  const o: Json = {}; const n = (v: Json, a: number, b: number) => (Number.isInteger(v) && v >= a && v <= b ? v : undefined);
+  const course = String(input && input.course || '').replace(/[<>"'`\\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (course) o.course = course;
+  const i = input || {};
+  for (const [k, a, b] of [['nth', 1, 4], ['wd', 0, 6], ['teams', 1, 10]] as [string, number, number][]) { const v = n(i[k], a, b); if (v !== undefined) o[k] = v; }
+  const from = n(i.from, 1, 12), to = n(i.to, 1, 12);
+  if (from && to) { o.from = from; o.to = to; }
+  const tee = String(i.tee || '').trim();
+  if (/^([01]?\d|2[0-3]):[0-5]\d$/.test(tee)) o.tee = tee.padStart(5, '0');
+  return o;
+}
+
 /** AI 결과를 안전하게 정리 (최대 10조 · 조당 8명 · 글자 길이 제한) */
 export function clean(input: Json) {
   const teams = Array.isArray(input && input.teams) ? input.teams : [];
@@ -102,6 +137,7 @@ export async function handle(req: Request, env: Env, f: typeof fetch = fetch): P
 
   let body: Json;
   try { body = await req.json(); } catch (_) { return json(400, { error: 'bad_body' }); }
+  const notice = body.kind === 'notice';
   const image = String(body.image || '');
   const mime = ['image/jpeg', 'image/png', 'image/webp'].includes(body.mime) ? body.mime : 'image/jpeg';
   if (!image || image.length > MAX_B64 || !/^[A-Za-z0-9+/=]+$/.test(image.slice(0, 200))) return json(400, { error: 'bad_image' });
@@ -119,16 +155,17 @@ export async function handle(req: Request, env: Env, f: typeof fetch = fetch): P
       headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({
         model: MODEL, max_tokens: 2000,
-        tools: [TOOL], tool_choice: { type: 'tool', name: 'read_lineup' },
+        tools: [notice ? NOTICE_TOOL : TOOL], tool_choice: { type: 'tool', name: notice ? 'read_notice' : 'read_lineup' },
         messages: [{ role: 'user', content: [
           { type: 'image', source: { type: 'base64', media_type: mime, data: image } },
-          { type: 'text', text: PROMPT },
+          { type: 'text', text: notice ? NOTICE_PROMPT : PROMPT },
         ] }],
       }),
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { await refund(); console.error('anthropic', r.status, d?.error?.type || ''); return json(502, { error: 'ai_failed' }); }
     const tu = (d.content || []).find((c: Json) => c.type === 'tool_use');
+    if (notice) return json(200, { notice: cleanNotice(tu && tu.input) });
     const teams = clean(tu && tu.input);
     return json(200, { teams });
   } catch (e) {

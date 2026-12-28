@@ -17,12 +17,23 @@ const Raffle = {
     this.load();
   },
 
+  /** 화면 없이 목록만 조용히 받아 둠 (마켓 배너용). 실패하면 null */
+  async peek() {
+    if (typeof Cloud === 'undefined' || !Cloud.isConfigured()) return null;
+    if (this._peekedAt && Date.now() - this._peekedAt < 5 * 60000) return this.list;
+    try {
+      const r = await Cloud.publicApi('rest/v1/rpc/get_raffles', { method: 'POST', body: {} });
+      this.list = Array.isArray(r) ? r : []; this._peekedAt = Date.now();
+      return this.list;
+    } catch (e) { return null; }
+  },
+
   async load() {
     if (typeof Cloud === 'undefined' || !Cloud.isConfigured()) { this.list = []; this.error = 'off'; this.render(); return; }
     this.loading = true; this.error = null; this.render();
     try {
       const r = await Cloud.publicApi('rest/v1/rpc/get_raffles', { method: 'POST', body: {} });
-      this.list = Array.isArray(r) ? r : [];
+      this.list = Array.isArray(r) ? r : []; this._peekedAt = Date.now();
     } catch (e) {
       console.warn('[Raffle] 목록 실패', e);
       this.error = navigator.onLine === false ? 'offline' : 'error';
@@ -83,7 +94,7 @@ const Raffle = {
         <div class="rf-points">
           <div>
             <div class="rf-points-label">내 포인트</div>
-            <div class="rf-points-val"><span data-points>${signedIn ? Points.balance().toLocaleString() : '-'}</span> P</div>
+            <div class="rf-points-val"><span data-points>${Points.balance().toLocaleString()}</span> P</div>${signedIn ? '' : '<div class="rf-points-hint">로그인하면 모여요</div>'}
           </div>
           <div class="rf-btns">
             <button class="rf-ad-btn rf-att ${pm.attended_today ? 'done' : ''}" onclick="Points.checkIn()" ${pm.attended_today ? 'disabled' : ''}>${pm.attended_today ? '출석 완료' : `출석 +${pm.rules.attend}P`}</button>
@@ -308,6 +319,7 @@ const Raffle = {
       .rf-points{display:flex;justify-content:space-between;align-items:center;background:#0f172a;color:#fff;padding:14px 16px;border-radius:14px;margin-bottom:10px;}
       .rf-points-label{font-size:12px;opacity:.75;font-weight:700;}
       .rf-points-val{font-size:20px;font-weight:800;color:#fbbf24;}
+      .rf-points-hint{font-size:11px;opacity:.7;margin-top:2px;}
       .rf-ad-btn{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700;cursor:pointer;}
       .rf-ad-btn span{opacity:.75;font-weight:600;margin-left:2px;}
       .rf-notice{font-size:12px;color:var(--text-400);margin:0 2px 14px;}

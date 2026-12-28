@@ -88,10 +88,11 @@ const Timeline = {
     const mealWord = (t) => { const h = parseInt(String(t || '').split(':')[0], 10); return h < 10 || h >= 20 ? '아침' : h < 15 ? '점심' : '식사'; };
     const roundOver = this.isRoundOver(s);
     const steps = [];
-    steps.push({ key: 'prep', time: tl.prepStart, ico: I.home, title: '준비 시작', sub: '보스턴백, 거리측정기, 골프공을 챙기세요' });
+    const pack = (kindInfo(s).pack || '보스턴백, 거리측정기, 골프공');   // 12/24: 연습장·스크린에 '보스턴백'이 나오던 문제 → 종류별 준비물
+    steps.push({ key: 'prep', time: tl.prepStart, ico: I.home, title: '준비 시작', sub: `${pack}${U.josa(pack, '을/를').slice(-1)} 챙기세요` });
     steps.push({ key: 'depart', time: tl.homeDepart, ico: startIco, title: `${startPt}에서 출발`, depart: true, place,
       sub: s.routeEstimated ? `${next1.name}까지 약 ${tl.homeTravelDur}분 (거리로 어림잡음)` : `${next1.name}까지 약 ${tl.homeTravelDur}분`,
-      nav: { to: next1, from: startFrom }, tip: '보스턴백, 거리측정기, 골프공 챙기셨나요?' });
+      nav: { to: next1, from: startFrom }, tip: `${pack} 챙기셨나요?` });
     if (meet) {
       steps.push({ key: 'meet', time: tl.meetArrival, ico: I.people, title: '집결지 도착 · 동반자 탑승', sub: `${meet.name} · 여유 약 10분`, share: true, place: meet.name });
       const nx = rest || course;
@@ -155,7 +156,7 @@ const Timeline = {
     const dd = new Date(d); dd.setHours(0, 0, 0, 0);
     const diff = Math.round((dd - today) / 864e5);
     const region = s.course.region || (s.course.addr ? Register.regionOf(s.course.addr) : '');
-    const locked = this.groupAlarmLocked(s);   // 단체 일정 + 로그인 안 함 → 알람 대신 로그인 안내
+    const locked = !s.groupCancelled && this.groupAlarmLocked(s);   // 단체 일정 + 로그인 안 함 → 알람 대신 로그인 안내 (취소된 모임은 제외)
     const on = !s.alarmOff && !locked;
     const teeI = steps.findIndex(x => x.tee);
     const prevDay = (t, i) => (i < teeI && State.tlPrevDay(s, t)) ? '<small>전날</small>' : '';
@@ -178,7 +179,7 @@ const Timeline = {
 
     return `
       <div class="v2-pagehead center">
-        <button class="v2-iconbtn" onclick="App.navigate('calendar')" aria-label="뒤로가기">${I.back}</button>
+        <button class="v2-iconbtn" onclick="App.handleBack()" aria-label="뒤로가기">${I.back}</button>
         <h1>스마트 타임라인</h1>
         <button class="v2-editbtn" onclick="Register.edit(${idx})" aria-label="일정 수정">${I.pen}<span>수정</span></button>
       </div>
@@ -195,13 +196,14 @@ const Timeline = {
               ${locked ? `<button class="v2-btn-line sm" onclick="App.navigate('login')">로그인</button>` : `<button id="tl-alarm-btn" class="v2-switch${on ? ' on alarm-on' : ''}" role="switch" aria-checked="${on}" aria-label="알람" onclick="Timeline.toggleAlarm()"></button>`}
             </div>
           </div>
+          ${s.groupCancelled ? `<div class="tl-cancelled"><b>🚫 취소된 모임이에요</b><span>모임을 만든 사람이 취소했어요. 이 일정 알람은 꺼 두었어요.</span><button onclick="Calendar.deleteSchedule(${idx})">이 일정 지우기</button></div>` : ''}
           ${s.groupCode ? `<div class="tl-group-link" onclick="Group.openCode(${U.jsq(s.groupCode)})">👥 단체 일정 · 우리 조 보기 <span>›</span></div>` : ''}
           <div id="tl-now-card"></div>
           <div class="v2-route-title">${diff <= 0 && diff > -1 ? '오늘의 동선' : '그날의 동선'}</div>
           <div class="v2-tl-list" style="display:flex; flex-direction:column; gap:10px;">${stepHtml}</div>
           <div class="v2-tl-foot">
             ${this._noReturn(s, tl) ? `<button class="v2-btn-line v2-go-home" onclick="Timeline.goHome(${idx})">${U.ico('home', 18)} ${U.esc(U.josa(s.startPoint || '집', '으로/로'))} 가기</button>` : ''}
-            <button class="v2-btn-line" onclick="App.showWeather(${idx})">골프장 날씨 보기</button>
+            ${kindInfo(s).indoor ? '' : `<button class="v2-btn-line" onclick="App.showWeather(${idx})">${kindInfo(s).place} 날씨 보기</button>`}
             <div class="v2-tl-mini">
               <button onclick="Timeline.shareTimeline()">카카오톡 공유</button>
               <button onclick="U.downloadICS(State.schedules[${idx}])">캘린더에 저장</button>
@@ -267,6 +269,7 @@ const Timeline = {
     // 지금 할 일: 오늘 다음 출발 단계 / 다른 날은 첫 출발 단계
     const card = U.$('#tl-now-card');
     if (!card) return;
+    if (s.groupCancelled) { card.innerHTML = ''; return; }   // 취소된 단체 모임: '○일 후 출발' 카드 안 보임
     let target = -1;
     if (isToday) target = steps.findIndex((st, i) => i >= Math.max(nowIdx, 0) && st.depart && st.state !== 'done');
     else if (tFirst > now) target = steps.findIndex(st => st.depart);
@@ -935,6 +938,8 @@ const Timeline = {
         }
       }
     });
+    // 내가 만든 모임: 참석 확인 보낼 때(3주 전)·골프장 연락하는 날 아침 9시 안내
+    try { if (typeof Club !== 'undefined') Club.reminders(now).forEach(r => { N.setReminder(r.t, r.title, r.body); next.push(r.t); }); } catch (e) {}
     try { localStorage.setItem(KEY, JSON.stringify(next)); } catch (e) {}
   },
 
@@ -970,7 +975,7 @@ const Timeline = {
         const iArrive = `<svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="var(--accent)" stroke-width="2"><path d="M3 21h18M9 21V10a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v11M2 14h20"></path></svg>`;
         const iTee = `<svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="var(--gold-500)" stroke-width="2"><path d="M4 22V2l10 5-10 5"></path></svg>`;
 
-        if (tl.prepStart) events.push({ isNative: true, isPrep: true, time: tl.prepStart, title: '준비', msg: '준비 시작 - 보스턴백과 준비물을 챙겨주세요!', icon: iPrep, emoji: '🏃' });
+        if (tl.prepStart) events.push({ isNative: true, isPrep: true, time: tl.prepStart, title: '준비', msg: `준비 시작 - ${kindInfo(s).pack || '보스턴백과 준비물'}${kindInfo(s).pack ? U.josa(kindInfo(s).pack, '을/를').slice(-1) : '을'} 챙겨주세요!`, icon: iPrep, emoji: '🏃' });
         if (tl.homeDepart) events.push({ isNative: true, time: tl.homeDepart, title: '이동', msg: this.pickupLine(s) ? `출발 시간입니다! ${this.pickupLine(s)} 🚗` : '출발 시간입니다! 목적지로 출발하세요 🚗', icon: iHome, emoji: '🚗' });
         if (tl.mealStart) events.push({ time: tl.mealStart, title: '식사', msg: '식당 예약 시간입니다. 든든한 식사 하세요 🍽️', icon: iMeal, emoji: '🍚' });
         if (tl.restDepart) events.push({ isNative: true, time: tl.restDepart, title: '이동', msg: '골프장으로 출발할 시간입니다 🚙', icon: iRest, emoji: '🚗' });
@@ -1050,7 +1055,7 @@ const Timeline = {
     const iArrive = `<svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="var(--accent)" stroke-width="2"><path d="M3 21h18M9 21V10a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v11M2 14h20"></path></svg>`;
     const iTee = `<svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="var(--gold-500)" stroke-width="2"><path d="M4 22V2l10 5-10 5"></path></svg>`;
 
-    if (tl.prepStart) events.push({ isNative: true, isPrep: true, time: tl.prepStart, title: '준비', msg: '준비 시작 - 보스턴백과 준비물을 챙겨주세요!', icon: iPrep, emoji: '🏃' });
+    if (tl.prepStart) events.push({ isNative: true, isPrep: true, time: tl.prepStart, title: '준비', msg: `준비 시작 - ${kindInfo(s).pack || '보스턴백과 준비물'}${kindInfo(s).pack ? U.josa(kindInfo(s).pack, '을/를').slice(-1) : '을'} 챙겨주세요!`, icon: iPrep, emoji: '🏃' });
     if (tl.homeDepart) events.push({ isNative: true, time: tl.homeDepart, title: '이동', msg: this.pickupLine(s) ? `출발 시간입니다! ${this.pickupLine(s)} 🚗` : '출발 시간입니다! 목적지로 출발하세요 🚗', icon: iHome, emoji: '🚗' });
     if (tl.mealStart) events.push({ time: tl.mealStart, title: '식사', msg: '식당 예약 시간입니다. 든든한 식사 하세요 🍽️', icon: iMeal, emoji: '🍚' });
     if (tl.restDepart) events.push({ isNative: true, time: tl.restDepart, title: '이동', msg: '골프장으로 출발할 시간입니다 🚙', icon: iRest, emoji: '🚗' });
