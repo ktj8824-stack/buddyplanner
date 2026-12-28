@@ -165,6 +165,8 @@ const Group = {
   },
   _el() { return U.$('#screen-group'); },
   _member(id) { return this.ev && this.ev.members.find(m => m.id === id); },
+  /** 이번 라운딩에 실제로 오는 사람 — 불참·대기는 빼요 (12/29: 자리가 차서 대기 중인 회원이 '○○ 차 · 혼자 가요'로 차량 칸에 나오고, 태울 차로 고를 수 있던 것) */
+  _coming(m) { return !!m && m.status !== 'no' && m.status !== 'wait'; },
   _avatar(name) {
     const colors = ['#fde68a', '#bfdbfe', '#bbf7d0', '#fecaca', '#ddd6fe', '#fed7aa', '#a5f3fc', '#fbcfe8'];
     let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -1120,12 +1122,12 @@ const Group = {
       <div class="gp-card">${rows(teams[k])}</div>`).join('');
 
     // 차량
-    const drivers = e.members.filter(m => m.transport === 'self' && m.status !== 'no');
+    const drivers = e.members.filter(m => m.transport === 'self' && this._coming(m));
     const cars = drivers.map(d => {
       const riders = e.members.filter(x => x.car_driver_id === d.id);
       return `<div class="gp-car-row"><b>🚗 ${U.esc(d.name)} 차</b><span>${riders.length ? riders.map(r => U.esc(r.name) + (r.ride_note ? `(${U.esc(r.ride_note)})` : '')).join(', ') : '혼자'}</span></div>`;
     }).join('');
-    const needRide = e.members.filter(m => m.transport === 'ride' && !m.car_driver_id && m.status !== 'no');
+    const needRide = e.members.filter(m => m.transport === 'ride' && !m.car_driver_id && this._coming(m));
 
     // 총무가 바꾼 내용 / 내 일정과 다른 점 안내
     // 12/26 단체 점검: 취소된 모임에는 '바뀌었어요·내 일정 맞추기'를 보이지 않음 (취소 안내만)
@@ -1183,7 +1185,7 @@ const Group = {
       return `<div class="v2-gp-team"><b>${k}조</b><span>${names}${t && t.course ? ` <em>${U.esc(t.course)}</em>` : ''}</span><i>${U.esc((t && t.tee) || e.tee_off || '')}</i>
         ${owner && teams[k].some(m => m.phone && !m.is_owner) ? `<button class="v2-link" style="font-size:0.8125rem; padding:0 0 0 6px;" onclick="Group.smsTeam(${k})">문자</button>` : ''}</div>`;
     }).join('');
-    const unassigned = (teams[0] || []).filter(m => m.status !== 'no');
+    const unassigned = (teams[0] || []).filter(m => this._coming(m));
     const carRows = drivers.map(d => {
       const riders = e.members.filter(x => x.car_driver_id === d.id);
       return `<div class="v2-gp-car"><span>${U.esc(d.name)} 차${riders.length ? ` · ${riders.map(r => U.esc(r.name)).join(', ')}` : ''}</span><b class="${riders.length ? '' : 'ok'}">${riders.length ? `${riders.length}명 탑승` : '혼자 가요'}</b></div>`;
@@ -1475,7 +1477,7 @@ const Group = {
     const e = this.ev;
     const maxTeam = Math.max(4, Math.ceil(e.members.length / 4) + 1, ...e.members.map(x => x.team_no || 0), ((e.teams || []).length));
     const teams = [null].concat(Array.from({ length: Math.min(maxTeam, 20) }, (_, i) => i + 1));
-    const others = e.members.filter(x => x.id !== m.id && x.status !== 'no');
+    const others = e.members.filter(x => x.id !== m.id && this._coming(x));
     App.closeModal();
     const bg = U.el('div', 'modal-bg'); bg.id = 'app-modal';
     bg.innerHTML = `
