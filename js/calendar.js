@@ -27,7 +27,7 @@ const Calendar = {
     }
   },
 
-  _groups(y, m, d) { return (typeof Group !== 'undefined' && Group.groupsOn) ? Group.groupsOn(y, m, d) : []; },
+  _groups(y, m, d) { return (typeof Group !== 'undefined' && Group.groupsOn) ? Group.groupsOn(y, m, d).filter(x => !x.cancelled) : []; },
 
   render() {
     const el = U.$('#screen-calendar');
@@ -122,7 +122,7 @@ const Calendar = {
         <div class="v2-card v2-grpcard" onclick="Group.openCode(${U.jsq(g.code)})">
           <div class="v2-rcard-top">
             <b>${U.esc(g.title || '단체 라운딩')}</b>
-            <span class="v2-pill grp">단체 · ${g.i_am_owner ? '총무' : '참석'}</span>
+            <span class="v2-pill grp">단체${g.i_am_owner ? ' · 내가 만든 모임' : g.my_status === 'wait' ? ' · 대기 중' : ' · 참석'}</span>
           </div>
           <div class="v2-hint" style="margin-top:6px;">⛳ ${U.esc(g.course_name || '')}${g.tee_off ? ' · 티오프 ' + U.esc(g.tee_off) : ''}</div>
           <div class="v2-rcard-foot"><span class="st">참석 ${g.yes_count || 0}/${g.total || 0}</span><span class="v2-link">단체 일정 보기</span></div>
@@ -190,6 +190,8 @@ const Calendar = {
   /** 12/04 점검 3번: 다가오는 라운딩을 지우면(비로 취소 등) 동반자에게 보낼 취소 문자 초안을 띄워 줌. 지난 일정은 묻지 않음 */
   offerCancelNotice(s, now) {
     if (!s || !s.date || !this.isUpcoming(s, now)) return false;
+    // 12/24 실사용 점검: 혼자 가는 연습장(동반자 없음)을 지웠는데 '동반자에게 비 때문에 취소 알리기'가 뜨던 문제
+    if (typeof kindOf === 'function' && kindOf(s) === 'practice' && !(s.companions && s.companions.length)) return false;
     setTimeout(() => {
       const bg = App.showModal('동반자에게 취소를 알릴까요?', `
         <div class="pay-success" style="padding-top:var(--sp-2);">
