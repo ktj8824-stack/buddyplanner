@@ -149,7 +149,10 @@ const Home = {
       const top = f.hours.reduce((a, b) => (b.pop > a.pop ? b : a), f.hours[0]);
       if (!(top.pop >= this.RAIN_MIN)) return;
       const h = parseInt(top.time, 10);
-      el.innerHTML = `<span class="home-rain-ico">☔</span><span class="home-rain-t">${dd === 0 ? '오늘' : '내일'} ${h}시 비 ${top.pop}% · 골프장 운영 여부 확인</span><span class="home-rain-go">날씨 ›</span>`;
+      // 12/15 점검: 눈·어는 비 예보인데 '비'로 나오던 것 → 날씨 코드대로 '눈' / '어는 비'
+      const word = WeatherAPI.precipWord ? WeatherAPI.precipWord(top.code) : '비';
+      const ico = word === '비' ? '☔' : word === '눈' ? '❄️' : '🧊';
+      el.innerHTML = `<span class="home-rain-ico">${ico}</span><span class="home-rain-t">${dd === 0 ? '오늘' : '내일'} ${h}시 ${word} ${top.pop}% · 골프장 운영 여부 확인</span><span class="home-rain-go">날씨 ›</span>`;
       el.hidden = false;
     };
     const c = this._rainC[key];
